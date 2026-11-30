@@ -2,6 +2,7 @@ import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import mongoose from 'mongoose';
 import { PermessiService } from './permessi.service.js';
 import {
+  puoEssereResponsabileOfferta,
   filtroProgettiGestibili,
   modificaOfferta,
   puoApprovareRevisione,
@@ -334,6 +335,12 @@ describe('offerte (fase 5)', () => {
   const OFFERTA_PM = { responsabile: { utenteId: PM.id }, stimatori: [TL.id] };
   const OFFERTA_COMM = { responsabile: { utenteId: new mongoose.Types.ObjectId() }, stimatori: [] as string[] };
   const comm = { ...COMM, id: String(OFFERTA_COMM.responsabile.utenteId) };
+
+  it('responsabili possibili: commerciali, PM e PMSenior', () => {
+    expect(puoEssereResponsabileOfferta(COMM)).toBe(true);
+    expect(puoEssereResponsabileOfferta(PM)).toBe(true);
+    expect(puoEssereResponsabileOfferta(TL)).toBe(false);
+  });
 
   it('ruolo sull\'offerta, anche con ObjectId', () => {
     expect(ruoloSullOfferta(PM, OFFERTA_PM)).toBe('responsabile');

@@ -1,0 +1,371 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import mongoose, { type Connection, type Model } from 'mongoose';
+import { Utente } from '../auth/utente.schema.js';
+import { CentroCosto, Cliente, Ruolo } from '../comuni/schemi/anagrafiche.schema.js';
+import { corpo, data, idRotta, numero, objectId, presente, testo } from '../comuni/validazione.js';
+import { AuditService, differenze } from '../infrastruttura/audit.service.js';
+import { ParametriService } from '../infrastruttura/parametri.service.js';
+import {
+  eCommerciale,
+  ePMSenior,
+  modificaOfferta,
+  puoEssereResponsabileOfferta,
+  type Soggetto,
+  stimaOfferta,
+  vedeEuroOfferta,
+  vedeOfferta,
+} from '../permessi/regole.js';
+import { calcolaStima, chiaveContatore, numeroOfferta, type TotaliStima } from './calcoli.js';
+import { ListinoService } from './listino/listino.service.js';
+import { Offerta, RevisioneOfferta, TIPI_OFFERTA } from './offerta.schema.js';
+import { gruppiPerCalcolo, leggiGruppi, ruoliDeiGruppi, vistaRevisione } from './stima.js';
+
+type OffertaDoc = Offerta & { _id: mongoose.Types.ObjectId; creatoIl?: Date; creatoDa?: string; modificatoIl?: Date };
+type RevisioneDoc = RevisioneOfferta & { _id: mongoose.Types.ObjectId };
+
+interface ParametroOfferte {
+  margineMinimoPercento: number;
+  validitaGiorni: number;
+  motiviPerdita: string[];
+}
+const PARAMETRO_PREDEFINITO: ParametroOfferte = { margineMinimoPercento: 25, validitaGiorni: 60, motiviPerdita: [] };
+const STATI_CHIUSI = ['vinta', 'persa', 'ritirata'];
+
+/**
+ * Offerte e stima (fase 5, blocco F2).
+ * - Creazione: numero OFF-AAAA-NNNN dal contatore dell'anno, offerta e revisione 1 in bozza nella stessa transazione.
+ * - Testata: responsabile e PMSenior; cliente e tipo cambiano solo in bozza; il responsabile lo cambia un PMSenior.
+ * - Stima: la revisione corrente in bozza si salva con la versione letta (409 se superata). Gli stimatori
+ *   cambiano solo gruppi e voci. I totali si ricalcolano nel backend a ogni salvataggio e a ogni lettura
+ *   della bozza, con le tariffe valide oggi (dall'invio in approvazione, F3, restano fotografate).
+ * - Riservatezza: gli euro escono solo verso chi li vede (vedeEuroOfferta); per gli altri i campi non ci sono.
+ */
+@Injectable()
+export class OfferteService {
+  constructor(
+    @InjectModel(Offerta.name) private readonly offerte: Model<Offerta>,
+    @InjectModel(RevisioneOfferta.name) private readonly revisioni: Model<RevisioneOfferta>,
+    @InjectModel(Utente.name) private readonly utenti: Model<Utente>,
+    @InjectModel(Cliente.name) private readonly clienti: Model<Cliente>,
+    @InjectModel(CentroCosto.name) private readonly centri: Model<CentroCosto>,
+    @InjectModel(Ruolo.name) private readonly ruoli: Model<Ruolo>,
+    @InjectConnection() private readonly connection: Connection,
+    private readonly listino: ListinoService,
+    private readonly audit: AuditService,
+    private readonly parametri: ParametriService,
+  ) {}
+
+  /** Persone attive da proporre come responsabile o stimatore. */
+  async persone() {
+    const elenco = await this.utenti.find({ attivo: true }, { email: 1, nome: 1, abilitazione: 1, ruoli: 1 }).sort({ nome: 1, email: 1 }).lean().exec();
+    return elenco.map((u) => ({
+      id: String(u._id),
+      email: u.email,
+      nome: u.nome ?? null,
+      abilitazione: u.abilitazione ?? null,
+      puoEssereResponsabile: puoEssereResponsabileOfferta(soggettoDi(u)),
+    }));
+  }
+
+  /**
+   * Elenco semplice (F2; filtri e pipeline completi in F5): commerciali, PMSenior e controller vedono tutte le
+   * offerte, gli altri quelle di cui sono responsabili o stimatori. Giorni dell'ultima revisione per tutti,
+   * prezzo e margine solo a chi vede gli euro di quell'offerta.
+   */
+  async elenco(s: Soggetto, filtro: { stato?: string; cliente?: string; testo?: string }) {
+    const q: Record<string, unknown> = {};
+    if (!(s.ruoli.includes('controller') || ePMSenior(s) || eCommerciale(s))) {
+      const io = new mongoose.Types.ObjectId(s.id);
+      q.$or = [{ 'responsabile.utenteId': io }, { stimatori: io }];
+    }
+    if (filtro.stato) q.stato = filtro.stato;
+    if (filtro.cliente) q.clienteId = objectId(filtro.cliente, 'cliente');
+    if (filtro.testo?.trim()) {
+      const re = new RegExp(filtro.testo.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      q.$and = [{ $or: [{ numero: re }, { titolo: re }] }];
+    }
+    const offerte = await this.offerte.find(q).sort({ numero: -1 }).limit(500).lean<OffertaDoc[]>().exec();
+    const correnti = offerte.map((o) => ({ offertaId: o._id, numero: o.revisioneCorrente }));
+    const revisioni = correnti.length
+      ? await this.revisioni.find({ $or: correnti }, { offertaId: 1, totali: 1, stato: 1 }).lean<RevisioneDoc[]>().exec()
+      : [];
+    const perOfferta = new Map(revisioni.map((r) => [String(r.offertaId), r]));
+    return offerte.map((o) => {
+      const t = perOfferta.get(String(o._id))?.totali;
+      const euro = vedeEuroOfferta(s, o);
+      return {
+        ...vistaOfferta(o),
+        giorniConContingenza: t?.giorniConContingenza ?? 0,
+        ...(euro ? { prezzoCentesimi: t?.prezzoCentesimi ?? null, marginePercento: t?.marginePercento ?? null } : {}),
+      };
+    });
+  }
+
+  async crea(s: Soggetto, body: unknown) {
+    const c = corpo(body);
+    const param = await this.parametroOfferte();
+    const responsabileId = presente(c, 'responsabileId') && c.responsabileId !== s.id ? objectId(c.responsabileId, 'responsabileId', true)! : new mongoose.Types.ObjectId(s.id);
+    if (String(responsabileId) !== s.id && !ePMSenior(s)) throw new ForbiddenException('Solo un PMSenior assegna l\'offerta a un altro responsabile');
+    const dati = {
+      ...(await this.datiTestata(c, { nuova: true })),
+      responsabile: { utenteId: await this.controllaResponsabile(responsabileId) },
+      stato: 'bozza' as const,
+      revisioneCorrente: 1,
+      versione: 1,
+      inviataIl: null,
+      esito: null,
+      progettoId: null,
+    };
+    dati.stimatori = await this.controllaStimatori(dati.stimatori ?? [], responsabileId);
+    if (dati.validitaGiorni == null) dati.validitaGiorni = param.validitaGiorni;
+    const anno = new Date().getUTCFullYear();
+    return this.connection.transaction(async (session) => {
+      const contatore = await this.connection.collection<{ _id: string; valore: number }>('contatori').findOneAndUpdate(
+        { _id: chiaveContatore(anno) },
+        { $inc: { valore: 1 } },
+        { upsert: true, returnDocument: 'after', session },
+      );
+      const [offerta] = await this.offerte.create([{ ...dati, numero: numeroOfferta(anno, contatore!.valore) }], { session });
+      const totali = calcolaStima({ tipo: offerta.tipo, gruppi: [], contingenzaPercento: 0, scontoPercento: 0, oreGiorno: 8, tariffe: new Map() });
+      await this.revisioni.create([{ offertaId: offerta._id, numero: 1, stato: 'bozza', gruppi: [], contingenzaPercento: 0, scontoPercento: 0, totali, versione: 1 }], { session });
+      await this.audit.registra({ collezione: 'offerte', documentoId: offerta._id, operazione: 'creazione', dopo: { numero: offerta.numero, titolo: offerta.titolo, tipo: offerta.tipo } }, session);
+      return vistaOfferta(offerta.toObject() as OffertaDoc);
+    });
+  }
+
+  /** Testata, revisione corrente e permessi di chi legge. */
+  async dettaglio(s: Soggetto, id: string) {
+    const o = await this.trovaVisibile(s, id);
+    const [corrente, elenco] = await Promise.all([
+      this.revisioni.findOne({ offertaId: o._id, numero: o.revisioneCorrente }).lean<RevisioneDoc>().exec(),
+      this.revisioni.find({ offertaId: o._id }, { numero: 1, stato: 1 }).sort({ numero: 1 }).lean().exec(),
+    ]);
+    return {
+      offerta: vistaOfferta(o),
+      revisione: corrente ? await this.vista(s, o, corrente) : null,
+      revisioni: elenco.map((r) => ({ numero: r.numero, stato: r.stato })),
+      permessi: { modifica: modificaOfferta(s, o), stima: stimaOfferta(s, o), vedeEuro: vedeEuroOfferta(s, o), cambiaResponsabile: ePMSenior(s) },
+    };
+  }
+
+  async revisione(s: Soggetto, id: string, n: string) {
+    const o = await this.trovaVisibile(s, id);
+    return this.vista(s, o, await this.trovaRevisione(o, n));
+  }
+
+  async modificaTestata(s: Soggetto, id: string, body: unknown) {
+    const o = await this.trovaVisibile(s, id);
+    if (!modificaOfferta(s, o)) throw new ForbiddenException('Modificano l\'offerta il responsabile e i PMSenior');
+    if (STATI_CHIUSI.includes(o.stato)) throw new ConflictException(`L'offerta è ${o.stato}: non si modifica più`);
+    const c = corpo(body);
+    const versione = numero(c.versione, 'versione', { intero: true, obbligatorio: true })!;
+    const $set: Record<string, unknown> = await this.datiTestata(c, { nuova: false });
+    if (o.stato !== 'bozza' && (('clienteId' in $set && String($set.clienteId) !== String(o.clienteId)) || ('tipo' in $set && $set.tipo !== o.tipo))) {
+      throw new ConflictException('Cliente e tipo si cambiano solo finché l\'offerta è in bozza');
+    }
+    let responsabileId = o.responsabile.utenteId;
+    if (presente(c, 'responsabileId') && String(c.responsabileId) !== String(o.responsabile.utenteId)) {
+      if (!ePMSenior(s)) throw new ForbiddenException('Il responsabile lo cambia un PMSenior');
+      responsabileId = await this.controllaResponsabile(objectId(c.responsabileId, 'responsabileId', true)!);
+      $set.responsabile = { utenteId: responsabileId };
+    }
+    if ('stimatori' in $set) $set.stimatori = await this.controllaStimatori($set.stimatori as mongoose.Types.ObjectId[], responsabileId);
+    else if ($set.responsabile) $set.stimatori = o.stimatori.filter((x) => String(x) !== String(responsabileId));
+    return this.connection.transaction(async (session) => {
+      const dopo = await this.offerte
+        .findOneAndUpdate({ _id: o._id, versione }, { $set, $inc: { versione: 1 } }, { returnDocument: 'after', session })
+        .lean<OffertaDoc>()
+        .exec();
+      if (!dopo) throw conflitto();
+      const diff = differenze(o, $set);
+      if (diff) await this.audit.registra({ collezione: 'offerte', documentoId: o._id, operazione: 'modifica', ...diff }, session);
+      return vistaOfferta(dopo);
+    });
+  }
+
+  /**
+   * Salva la bozza della revisione corrente. Responsabile e PMSenior cambiano tutto; gli stimatori solo i
+   * gruppi (con le loro voci) e ricevono 403 se mandano altro.
+   */
+  async salvaRevisione(s: Soggetto, id: string, n: string, body: unknown) {
+    const o = await this.trovaVisibile(s, id);
+    if (!stimaOfferta(s, o)) throw new ForbiddenException('Stimano il responsabile, i PMSenior e gli stimatori invitati');
+    const rev = await this.trovaRevisione(o, n);
+    if (rev.numero !== o.revisioneCorrente || rev.stato !== 'bozza') throw new ConflictException(`La revisione ${rev.numero} è ${rev.stato}: si modifica solo la revisione corrente in bozza`);
+    const c = corpo(body);
+    const versione = numero(c.versione, 'versione', { intero: true, obbligatorio: true })!;
+    const completo = modificaOfferta(s, o);
+    const campiEconomici = ['contingenzaPercento', 'scontoPercento', 'prezzoACorpoCentesimi', 'condizioni'].filter((k) => presente(c, k));
+    if (!completo && campiEconomici.length) throw new ForbiddenException(`Gli stimatori modificano solo gruppi e voci (${campiEconomici.join(', ')})`);
+
+    const $set: Record<string, unknown> = {};
+    if (presente(c, 'gruppi')) {
+      const ruoli = new Set((await this.ruoli.find({}, { _id: 1 }).lean().exec()).map((r) => String(r._id)));
+      $set.gruppi = leggiGruppi(c.gruppi, ruoli);
+    }
+    if (presente(c, 'contingenzaPercento')) $set.contingenzaPercento = numero(c.contingenzaPercento, 'contingenzaPercento', { min: 0, max: 100, obbligatorio: true });
+    if (presente(c, 'scontoPercento')) $set.scontoPercento = numero(c.scontoPercento, 'scontoPercento', { min: 0, max: 100, obbligatorio: true });
+    if (presente(c, 'prezzoACorpoCentesimi')) {
+      const p = numero(c.prezzoACorpoCentesimi, 'prezzoACorpoCentesimi', { min: 0, max: 100_000_000_000, intero: true }) ?? null;
+      if (p !== null && o.tipo !== 'corpo') throw new BadRequestException('prezzoACorpoCentesimi: solo per le offerte a corpo');
+      $set.prezzoACorpoCentesimi = p;
+    }
+    if (presente(c, 'condizioni')) $set.condizioni = testo(c.condizioni, 'condizioni', { max: 20_000 }) ?? null;
+
+    const nuova: RevisioneDoc = Object.assign({}, rev, $set);
+    const totali = await this.calcolaTotali(o, nuova);
+    $set.totali = totali;
+    return this.connection.transaction(async (session) => {
+      const dopo = await this.revisioni
+        .findOneAndUpdate({ _id: rev._id, versione, stato: 'bozza' }, { $set, $inc: { versione: 1 } }, { returnDocument: 'after', session })
+        .lean<RevisioneDoc>()
+        .exec();
+      if (!dopo) throw conflitto();
+      const diff = differenze(riassunto(rev), riassunto(dopo));
+      if (diff) await this.audit.registra({ collezione: 'offerte_revisioni', documentoId: rev._id, operazione: 'modifica', ...diff }, session);
+      return this.vistaConTotali(s, o, dopo, totali);
+    });
+  }
+
+  // ---- Parte interna ----
+
+  private async vista(s: Soggetto, o: OffertaDoc, rev: RevisioneDoc) {
+    const totali = rev.stato === 'bozza' ? await this.calcolaTotali(o, rev) : rev.totali!;
+    return this.vistaConTotali(s, o, rev, totali);
+  }
+
+  private async vistaConTotali(s: Soggetto, o: OffertaDoc, rev: RevisioneDoc, totali: TotaliStima) {
+    const euro = vedeEuroOfferta(s, o);
+    const param = euro ? await this.parametroOfferte() : PARAMETRO_PREDEFINITO;
+    return vistaRevisione(rev, totali, euro, param.margineMinimoPercento);
+  }
+
+  /** Totali della revisione con le tariffe valide oggi per il cliente dell'offerta. */
+  private async calcolaTotali(o: OffertaDoc, rev: RevisioneDoc): Promise<TotaliStima> {
+    const oggi = new Date(new Date().toISOString().slice(0, 10));
+    const [tariffe, oreGiorno] = await Promise.all([
+      this.listino.tariffePerStima(ruoliDeiGruppi(rev.gruppi), o.clienteId, oggi),
+      this.parametri.leggi<number>('oreGiorno', 8),
+    ]);
+    return calcolaStima({
+      tipo: o.tipo,
+      gruppi: gruppiPerCalcolo(rev.gruppi),
+      contingenzaPercento: rev.contingenzaPercento,
+      scontoPercento: rev.scontoPercento,
+      prezzoACorpoCentesimi: rev.prezzoACorpoCentesimi,
+      oreGiorno,
+      tariffe,
+    });
+  }
+
+  /** Campi della testata presenti nel corpo, controllati. */
+  private async datiTestata(c: Record<string, unknown>, { nuova }: { nuova: boolean }) {
+    const d: Record<string, unknown> & { stimatori?: mongoose.Types.ObjectId[]; validitaGiorni?: number | null } = {};
+    const chiede = (k: string) => nuova || presente(c, k);
+    if (chiede('clienteId')) {
+      const cliente = objectId(c.clienteId, 'clienteId', true)!;
+      if (!(await this.clienti.exists({ _id: cliente }))) throw new BadRequestException('clienteId: cliente inesistente');
+      d.clienteId = cliente;
+    }
+    if (chiede('titolo')) d.titolo = testo(c.titolo, 'titolo', { obbligatorio: true, max: 200 });
+    if (chiede('descrizione')) d.descrizione = testo(c.descrizione, 'descrizione', { max: 5000 }) ?? null;
+    if (chiede('tipo')) {
+      if (!TIPI_OFFERTA.includes(c.tipo as never)) throw new BadRequestException(`tipo: uno tra ${TIPI_OFFERTA.join(', ')}`);
+      d.tipo = c.tipo;
+    }
+    if (chiede('centroCostoId')) {
+      const centro = objectId(c.centroCostoId, 'centroCostoId') ?? null;
+      if (centro && !(await this.centri.exists({ _id: centro }))) throw new BadRequestException('centroCostoId: centro di costo inesistente');
+      d.centroCostoId = centro;
+    }
+    if (chiede('dataRichiesta')) d.dataRichiesta = data(c.dataRichiesta, 'dataRichiesta') ?? null;
+    if (chiede('scadenzaRisposta')) d.scadenzaRisposta = data(c.scadenzaRisposta, 'scadenzaRisposta') ?? null;
+    if (chiede('validitaGiorni')) d.validitaGiorni = numero(c.validitaGiorni, 'validitaGiorni', { min: 1, max: 365, intero: true }) ?? null;
+    if (chiede('stimatori')) {
+      const v = c.stimatori ?? [];
+      if (!Array.isArray(v)) throw new BadRequestException('stimatori: deve essere un elenco');
+      d.stimatori = v.map((x, i) => objectId(x, `stimatori[${i}]`, true)!);
+    }
+    return d;
+  }
+
+  private async controllaResponsabile(id: mongoose.Types.ObjectId) {
+    const u = await this.utenti.findOne({ _id: id, attivo: true }, { abilitazione: 1, ruoli: 1 }).lean().exec();
+    if (!u || !puoEssereResponsabileOfferta(soggettoDi(u))) throw new BadRequestException('responsabileId: deve essere un commerciale, un PM o un PMSenior attivo');
+    return id;
+  }
+
+  private async controllaStimatori(ids: mongoose.Types.ObjectId[], responsabileId: mongoose.Types.ObjectId) {
+    const unici = [...new Map(ids.filter((x) => String(x) !== String(responsabileId)).map((x) => [String(x), x])).values()];
+    if (unici.length > 30) throw new BadRequestException('stimatori: al massimo 30');
+    const attivi = await this.utenti.countDocuments({ _id: { $in: unici }, attivo: true }).exec();
+    if (attivi !== unici.length) throw new BadRequestException('stimatori: utenti inesistenti o non attivi');
+    return unici;
+  }
+
+  private async trovaVisibile(s: Soggetto, id: string) {
+    const _id = idRotta(id);
+    const o = _id ? await this.offerte.findById(_id).lean<OffertaDoc>().exec() : null;
+    // Chi non la vede riceve 404 come se non esistesse: non si scopre nemmeno il numero.
+    if (!o || !vedeOfferta(s, o)) throw new NotFoundException(`Offerta ${id} non trovata`);
+    return o;
+  }
+
+  private async trovaRevisione(o: OffertaDoc, n: string) {
+    const numeroRev = Number(n);
+    const rev = Number.isInteger(numeroRev) ? await this.revisioni.findOne({ offertaId: o._id, numero: numeroRev }).lean<RevisioneDoc>().exec() : null;
+    if (!rev) throw new NotFoundException(`Revisione ${n} dell'offerta ${o.numero} non trovata`);
+    return rev;
+  }
+
+  private async parametroOfferte(): Promise<ParametroOfferte> {
+    return { ...PARAMETRO_PREDEFINITO, ...(await this.parametri.leggi<Partial<ParametroOfferte>>('offerte', PARAMETRO_PREDEFINITO)) };
+  }
+}
+
+function vistaOfferta(o: OffertaDoc) {
+  return {
+    _id: String(o._id),
+    numero: o.numero,
+    clienteId: String(o.clienteId),
+    titolo: o.titolo,
+    descrizione: o.descrizione ?? null,
+    tipo: o.tipo,
+    stato: o.stato,
+    responsabile: { utenteId: String(o.responsabile.utenteId) },
+    stimatori: (o.stimatori ?? []).map(String),
+    centroCostoId: o.centroCostoId ? String(o.centroCostoId) : null,
+    dataRichiesta: o.dataRichiesta ?? null,
+    scadenzaRisposta: o.scadenzaRisposta ?? null,
+    validitaGiorni: o.validitaGiorni ?? null,
+    inviataIl: o.inviataIl ?? null,
+    revisioneCorrente: o.revisioneCorrente,
+    esito: o.esito ?? null,
+    progettoId: o.progettoId ? String(o.progettoId) : null,
+    versione: o.versione,
+    creatoIl: o.creatoIl ?? null,
+    creatoDa: o.creatoDa ?? null,
+  };
+}
+
+/** Quello che finisce nello storico a ogni salvataggio della stima (RO-14): niente elenchi lunghi. */
+function riassunto(r: RevisioneDoc) {
+  const t = r.totali;
+  return {
+    giorni: t?.giorni ?? 0,
+    gruppi: r.gruppi.map((g) => `${g.nome} (${g.voci.reduce((a, v) => a + v.giorni, 0)} gg)`).join(', '),
+    contingenzaPercento: r.contingenzaPercento,
+    scontoPercento: r.scontoPercento,
+    prezzoACorpoCentesimi: r.prezzoACorpoCentesimi ?? null,
+    condizioni: r.condizioni ?? null,
+  };
+}
+
+function soggettoDi(u: { _id: unknown; abilitazione?: Soggetto['abilitazione']; ruoli?: Soggetto['ruoli'] }): Soggetto {
+  return { id: String(u._id), abilitazione: u.abilitazione ?? null, ruoli: u.ruoli ?? [] };
+}
+
+function conflitto() {
+  return new ConflictException('Qualcuno ha modificato l\'offerta nel frattempo: ricarica la pagina');
+}

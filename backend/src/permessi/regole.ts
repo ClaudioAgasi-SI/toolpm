@@ -75,7 +75,7 @@ export type PermessoGlobale = (typeof PERMESSI_GLOBALI)[number];
 const id = (v: string | { toString(): string } | undefined | null) => (v == null ? undefined : String(v));
 
 export const ePMSenior = (s: Soggetto) => s.abilitazione === 'PMSenior';
-const ePMoPMSenior = (s: Soggetto) => s.abilitazione === 'PM' || s.abilitazione === 'PMSenior';
+export const ePMoPMSenior = (s: Soggetto) => s.abilitazione === 'PM' || s.abilitazione === 'PMSenior';
 /** Ruolo globale commerciale (fase 5): prepara offerte, non approva. */
 export const eCommerciale = (s: Soggetto) => s.ruoli.includes('commerciale');
 
@@ -388,6 +388,11 @@ export function modificaOfferta(s: Soggetto, o: OffertaPerPermessi): boolean {
 /** Gruppi e voci della stima (giorni): chi modifica l'offerta e gli stimatori invitati. */
 export function stimaOfferta(s: Soggetto, o: OffertaPerPermessi): boolean {
   return modificaOfferta(s, o) || ruoloSullOfferta(s, o) === 'stimatore';
+}
+
+/** Chi può essere responsabile di un'offerta: commerciali, PM e PMSenior (fase 5, blocco F2). */
+export function puoEssereResponsabileOfferta(s: Soggetto): boolean {
+  return eCommerciale(s) || ePMoPMSenior(s);
 }
 
 /** Approva o respinge una revisione: un PMSenior che non l'ha preparata (decisione 7). */

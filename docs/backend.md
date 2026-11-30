@@ -455,6 +455,19 @@ Sezione Offerte e preventivi; analisi in [analisi-offerte.md](analisi-offerte.md
   | DELETE | `/api/offerte/listino/:id` | `gestireListino` | Cancellazione (le revisioni approvate tengono gli importi fotografati) |
 
   Regole: importi interi in centesimi al giorno (massimo 100.000 €), ruolo e cliente esistenti, `validoAl` non prima di `validoDal`; creazioni, modifiche e cancellazioni nello storico (`audit_log`, collezione `listino_vendita`, con etichetta "ruolo · cliente o standard · dal" nella pagina Storico). Regole pure in `risoluzione-listino.ts`: `risolviVendita` (cliente, poi standard), `tariffaCostoAllaData` e `risolviCostoOra` (tariffa standard del ruolo per la tipologia ordinaria), `tipologiaOrdinaria` (la ordinaria predefinita, altrimenti la prima ordinaria attiva), `tariffeRuoli`. `ListinoService.tariffePerStima(ruoli, cliente, data)` dà le tariffe nella forma di `calcolaStima` (usata dalle stime in F2). Il modulo registra anche i modelli `TariffaStandard` e `TipologiaCosto` della Consuntivazione per leggere i costi.
+- **Offerte e stima (blocco F2)** (`offerta.schema.ts` con `Offerta` e `RevisioneOfferta`, `offerte.service.ts`, `offerte.controller.ts`, regole pure in `stima.ts`). `ListinoController` è registrato prima di `OfferteController`, così `/listino` non è letto come `/:id`.
+
+  | Metodo | Percorso | Permesso | Descrizione |
+  |---|---|---|---|
+  | GET | `/api/offerte?stato=&cliente=&testo=` | `vedereOfferte` | Offerte visibili (commerciali, PMSenior e controller: tutte; gli altri: dove sono responsabili o stimatori), con `giorniConContingenza` dell'ultima revisione; `prezzoCentesimi` e `marginePercento` solo a chi vede gli euro di quell'offerta |
+  | GET | `/api/offerte/persone` | `vedereOfferte` | Utenti attivi da proporre come responsabile (`puoEssereResponsabile`: commerciali, PM, PMSenior) o stimatore |
+  | POST | `/api/offerte` | `creareOfferte` | Nuova offerta e revisione 1 in bozza nella stessa transazione; numero OFF-AAAA-NNNN da `contatori` (`$inc`, nessun doppione anche in parallelo); responsabile chi crea, o `responsabileId` scelto da un PMSenior; `validitaGiorni` predefinita dal parametro `offerte` |
+  | GET | `/api/offerte/:id` | `vedereOfferte` | Testata, revisione corrente, elenco delle revisioni e `permessi` {modifica, stima, vedeEuro, cambiaResponsabile}; 404 a chi non vede l'offerta |
+  | PUT | `/api/offerte/:id` | responsabile o PMSenior | Testata con la `versione` letta (409 se superata); cliente e tipo solo in bozza; il responsabile lo cambia un PMSenior; offerte chiuse non modificabili |
+  | GET | `/api/offerte/:id/revisioni/:n` | `vedereOfferte` | Una revisione |
+  | PUT | `/api/offerte/:id/revisioni/:n` | responsabile, PMSenior, stimatori | Salva la bozza della revisione corrente con la `versione` letta (409 se superata): `gruppi` [{_id, nome, voci [{_id, ruoloId, giorni, descrizione}]}], `contingenzaPercento`, `scontoPercento`, `prezzoACorpoCentesimi` (solo a corpo), `condizioni`. Gli stimatori mandano solo `gruppi` (403 altrimenti) |
+
+  Regole: giorni da 0 a 10.000 in mezze giornate; ruoli esistenti; fino a 50 gruppi da 100 voci; gli `_id` validi di gruppi e voci si conservano (servono al confronto tra revisioni, F3). I totali (`calcolaStima`) si ricalcolano a ogni salvataggio con le tariffe di oggi (`ListinoService.tariffePerStima` per il cliente dell'offerta e `oreGiorno`) e si salvano sulla revisione; la lettura di una bozza li ricalcola. `vistaRevisione` toglie a chi non vede gli euro sconto, prezzo a corpo, importi dei totali, ruoli senza tariffa e avviso del margine: i campi non ci sono proprio nella risposta. Storico (`audit_log`): creazione dell'offerta, modifiche della testata, e a ogni salvataggio della stima le differenze di giorni totali, gruppi (nome e giorni), contingenza, sconto, prezzo a corpo e condizioni. Nuova regola `puoEssereResponsabileOfferta` in `regole.ts`.
 
 ### Health — `/api/health`
 

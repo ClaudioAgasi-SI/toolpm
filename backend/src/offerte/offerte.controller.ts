@@ -1,0 +1,91 @@
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { ApiBody, ApiConflictResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Permesso, type UtenteAutenticato, UtenteRichiesta } from '../auth/decoratori.js';
+import { OfferteService } from './offerte.service.js';
+
+const ESEMPIO_STIMA = {
+  versione: 1,
+  gruppi: [
+    { nome: 'Analisi', voci: [{ ruoloId: '6740a1c2e1f0a1b2c3d4e201', giorni: 2 }, { ruoloId: '6740a1c2e1f0a1b2c3d4e202', giorni: 10 }] },
+    { nome: 'Sviluppo', voci: [{ ruoloId: '6740a1c2e1f0a1b2c3d4e203', giorni: 20, descrizione: 'Backend e integrazioni' }] },
+  ],
+  contingenzaPercento: 10,
+  scontoPercento: 5,
+  prezzoACorpoCentesimi: 3000000,
+  condizioni: 'Pagamento a 60 giorni data fattura.',
+};
+
+/**
+ * Offerte e stima (fase 5, blocco F2), sotto /api/offerte. Il ListinoController (/api/offerte/listino) è
+ * registrato prima nel modulo, così "listino" non è mai letto come id di un'offerta.
+ * Chi non vede un'offerta riceve 404; gli euro escono solo verso chi li vede (responsabile PM, PMSenior o
+ * commerciale; PMSenior; controller).
+ */
+@ApiTags('offerte')
+@Controller()
+export class OfferteController {
+  constructor(private readonly service: OfferteService) {}
+
+  @Get()
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Offerte visibili, con giorni dell\'ultima revisione; prezzo e margine solo a chi vede gli euro' })
+  @ApiQuery({ name: 'stato', required: false })
+  @ApiQuery({ name: 'cliente', required: false })
+  @ApiQuery({ name: 'testo', required: false, description: 'Cerca nel numero e nel titolo' })
+  elenco(@UtenteRichiesta() u: UtenteAutenticato, @Query('stato') stato?: string, @Query('cliente') cliente?: string, @Query('testo') testo?: string) {
+    return this.service.elenco(u, { stato, cliente, testo });
+  }
+
+  @Get('persone')
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Utenti attivi da proporre come responsabile (commerciali, PM, PMSenior) o stimatore' })
+  persone() {
+    return this.service.persone();
+  }
+
+  @Post()
+  @Permesso('creareOfferte')
+  @ApiOperation({
+    summary: 'Nuova offerta con la revisione 1 in bozza; numero OFF-AAAA-NNNN assegnato dal sistema',
+    description: 'Responsabile: chi crea; un PMSenior può indicare responsabileId (commerciale, PM o PMSenior attivo). validitaGiorni predefinita dal parametro offerte.',
+  })
+  @ApiBody({ schema: { example: { clienteId: '6740a1c2e1f0a1b2c3d4e101', titolo: 'Portale ordini', tipo: 'corpo', scadenzaRisposta: '2026-12-15', stimatori: [] } } })
+  crea(@UtenteRichiesta() u: UtenteAutenticato, @Body() body: unknown) {
+    return this.service.crea(u, body);
+  }
+
+  @Get(':id')
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Testata, revisione corrente (con i totali ricalcolati se in bozza), elenco delle revisioni e permessi di chi legge' })
+  dettaglio(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string) {
+    return this.service.dettaglio(u, id);
+  }
+
+  @Put(':id')
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Modifica la testata (responsabile o PMSenior) con la versione letta; cliente e tipo solo in bozza; il responsabile lo cambia un PMSenior' })
+  @ApiBody({ schema: { example: { versione: 1, titolo: 'Portale ordini B2B', stimatori: ['6740a1c2e1f0a1b2c3d4e305'] } } })
+  @ApiConflictResponse({ description: 'Versione superata o offerta chiusa' })
+  modifica(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.modificaTestata(u, id, body);
+  }
+
+  @Get(':id/revisioni/:n')
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Una revisione con stima e totali (euro solo a chi li vede)' })
+  revisione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('n') n: string) {
+    return this.service.revisione(u, id, n);
+  }
+
+  @Put(':id/revisioni/:n')
+  @Permesso('vedereOfferte')
+  @ApiOperation({
+    summary: 'Salva la bozza della revisione corrente con la versione letta; i totali si ricalcolano con le tariffe di oggi',
+    description: 'Gli stimatori mandano solo versione e gruppi (403 se mandano contingenza, sconto, prezzo o condizioni). Giorni in mezze giornate.',
+  })
+  @ApiBody({ schema: { example: ESEMPIO_STIMA } })
+  @ApiConflictResponse({ description: 'Versione superata o revisione non più in bozza' })
+  salvaRevisione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('n') n: string, @Body() body: unknown) {
+    return this.service.salvaRevisione(u, id, n, body);
+  }
+}

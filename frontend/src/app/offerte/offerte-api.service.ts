@@ -1,6 +1,17 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { DatiVoceListino, ListinoApplicabile, VoceListino } from './modelli';
+import type {
+  DatiRevisione,
+  DatiTestata,
+  DatiVoceListino,
+  DettaglioOfferta,
+  ListinoApplicabile,
+  Offerta,
+  OffertaInElenco,
+  Persona,
+  Revisione,
+  VoceListino,
+} from './modelli';
 
 /** Accesso alle API della sezione Offerte e preventivi (/api/offerte). */
 @Injectable({ providedIn: 'root' })
@@ -28,5 +39,30 @@ export class OfferteApiService {
   }
   eliminaVoceListino(id: string) {
     return this.http.delete<void>(`${this.base}/listino/${id}`);
+  }
+
+  // Offerte e stima (blocco F2)
+  offerte(filtro: { stato?: string; cliente?: string; testo?: string } = {}) {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(filtro)) if (v) params = params.set(k, v);
+    return this.http.get<OffertaInElenco[]>(this.base, { params });
+  }
+  persone() {
+    return this.http.get<Persona[]>(`${this.base}/persone`);
+  }
+  creaOfferta(dati: DatiTestata) {
+    return this.http.post<Offerta>(this.base, dati);
+  }
+  offerta(id: string) {
+    return this.http.get<DettaglioOfferta>(`${this.base}/${id}`);
+  }
+  modificaOfferta(id: string, dati: DatiTestata) {
+    return this.http.put<Offerta>(`${this.base}/${id}`, dati);
+  }
+  revisione(id: string, n: number) {
+    return this.http.get<Revisione>(`${this.base}/${id}/revisioni/${n}`);
+  }
+  salvaRevisione(id: string, n: number, dati: DatiRevisione) {
+    return this.http.put<Revisione>(`${this.base}/${id}/revisioni/${n}`, dati);
   }
 }

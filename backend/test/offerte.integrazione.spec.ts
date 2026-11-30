@@ -3,6 +3,8 @@
  * F0: migrazione 011 (collection, validatori, indici, parametro "offerte"), parametro modificabile dal controller,
  * ruolo globale commerciale assegnato dall'amministratore e permessi della sezione in /api/auth/me.
  * F1: listino di vendita (permessi, sovrapposizioni, storico) e tariffe applicabili alla data.
+ * F2: creazione con numero progressivo (anche in parallelo), testata, stima dell'esempio "Portale ordini" al
+ *     centesimo, versione e 409, stimatori senza euro, visibilità e storico.
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -244,6 +246,179 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
       const documenti = (storico.body.voci ?? storico.body) as { documento: string; operazione: string }[];
       expect(documenti.find((v) => v.operazione === 'cancellazione')?.documento).toBe('PM · standard · dal 01/01/2026');
       expect(documenti.map((v) => v.documento)).toContain('SVIL-SR · ACME · dal 01/06/2026');
+    });
+  });
+  describe('F2 — offerta e stima', () => {
+    const ruolo: Record<string, string> = {};
+    let cliente: string;
+    const anno = new Date().getUTCFullYear();
+    const invia = (chi: string, metodo: 'post' | 'put', url: string, corpo?: unknown) => api()[metodo](url).set('Cookie', cookie[chi]).send(corpo as object);
+    // Tariffe inventate dell'esempio dell'analisi: costo €/h e vendita €/gg.
+    const ESEMPIO: [string, string, number, number][] = [
+      ['pm', 'P-PM', 4500, 60000],
+      ['analista', 'P-AN', 3800, 50000],
+      ['senior', 'P-SS', 3500, 48000],
+      ['junior', 'P-SJ', 2500, 35000],
+      ['tester', 'P-TE', 2800, 38000],
+    ];
+    const portale = () => [
+      { nome: 'Analisi', voci: [{ ruoloId: ruolo.pm, giorni: 2 }, { ruoloId: ruolo.analista, giorni: 10 }] },
+      { nome: 'Sviluppo', voci: [{ ruoloId: ruolo.senior, giorni: 20 }, { ruoloId: ruolo.junior, giorni: 30 }] },
+      { nome: 'Collaudo', voci: [{ ruoloId: ruolo.tester, giorni: 8 }] },
+    ];
+    let offerta: { _id: string; numero: string; versione: number };
+
+    beforeAll(async () => {
+      cliente = (await db.collection('clienti').insertOne({ codice: 'PORT', ragioneSociale: 'Portale S.r.l.', attivo: true })).insertedId.toHexString();
+      const ordinaria = await db.collection('tipologie_costo').findOne({ codice: 'ORDINARIA' });
+      for (const [k, codice, costo, vendita] of ESEMPIO) {
+        const id = (await db.collection('ruoli').insertOne({ codice, descrizione: codice, attivo: true })).insertedId;
+        ruolo[k] = id.toHexString();
+        await db.collection('tariffe_standard').insertOne({ ruoloId: id, tipologiaId: ordinaria!._id, validoDal: new Date('2020-01-01'), validoAl: null, centesimiOra: costo });
+        await db.collection('listino_vendita').insertOne({ ruoloId: id, clienteId: null, validoDal: new Date('2020-01-01'), validoAl: null, centesimiGiorno: vendita });
+      }
+    });
+
+    it('commerciali, PM e PMSenior creano offerte con numero progressivo; gli altri no', async () => {
+      const base = { clienteId: cliente, titolo: 'Portale ordini', tipo: 'corpo' };
+      expect((await invia('tito', 'post', '/api/offerte', base)).status).toBe(403);
+      expect((await invia('carlo', 'post', '/api/offerte', base)).status).toBe(403);
+      expect((await invia('cora', 'post', '/api/offerte', { ...base, clienteId: new mongoose.Types.ObjectId().toHexString() })).status).toBe(400);
+      expect((await invia('cora', 'post', '/api/offerte', { ...base, tipo: 'altro' })).status).toBe(400);
+      expect((await invia('cora', 'post', '/api/offerte', { ...base, responsabileId: utente.paola.toHexString() })).status).toBe(403);
+      const r = await invia('cora', 'post', '/api/offerte', { ...base, stimatori: [utente.tito.toHexString()], scadenzaRisposta: '2026-12-15' });
+      expect(r.status).toBe(201);
+      const validita = ((await db.collection('parametri').findOne({ chiave: 'offerte' }))!.valore as { validitaGiorni: number }).validitaGiorni;
+      expect(r.body).toMatchObject({ numero: `OFF-${anno}-0001`, stato: 'bozza', revisioneCorrente: 1, validitaGiorni: validita, responsabile: { utenteId: utente.cora.toHexString() }, stimatori: [utente.tito.toHexString()] });
+      offerta = r.body;
+      const rev = await db.collection('offerte_revisioni').findOne({ offertaId: new mongoose.Types.ObjectId(offerta._id) });
+      expect(rev).toMatchObject({ numero: 1, stato: 'bozza', gruppi: [] });
+    });
+
+    it('nessun numero doppio con creazioni contemporanee', async () => {
+      const risposte = await Promise.all(
+        ['cora', 'paola', 'sara', 'cora', 'paola', 'sara'].map((chi, i) => invia(chi, 'post', '/api/offerte', { clienteId: cliente, titolo: `Parallela ${i}`, tipo: 'consuntivo' })),
+      );
+      expect(risposte.map((r) => r.status)).toEqual(Array(6).fill(201));
+      const numeri = risposte.map((r) => r.body.numero as string);
+      expect(new Set(numeri).size).toBe(6);
+      expect(numeri.sort()).toEqual([2, 3, 4, 5, 6, 7].map((n) => `OFF-${anno}-000${n}`));
+      expect((await db.collection('contatori').findOne({ _id: `offerte-${anno}` as never }))?.valore).toBe(7);
+    });
+
+    it('la stima "Portale ordini" dà i numeri dell\'analisi al centesimo', async () => {
+      const url = `/api/offerte/${offerta._id}/revisioni/1`;
+      let r = await invia('cora', 'put', url, { versione: 1, gruppi: portale(), contingenzaPercento: 10, scontoPercento: 5 });
+      expect(r.status).toBe(200);
+      expect(r.body.totali).toMatchObject({
+        giorni: 70,
+        giorniConContingenza: 77,
+        costoCentesimi: 1886720,
+        prezzoListinoCentesimi: 3227400,
+        prezzoCalcolatoCentesimi: 3066030,
+        prezzoCentesimi: 3066030,
+        margineCentesimi: 1179310,
+        marginePercento: 38.5,
+        ruoliSenzaCosto: [],
+        ruoliSenzaVendita: [],
+      });
+      expect(r.body.totali.perGruppo.map((g: { giorniConContingenza: number }) => g.giorniConContingenza)).toEqual([13.2, 55, 8.8]);
+      const minimo = ((await db.collection('parametri').findOne({ chiave: 'offerte' }))!.valore as { margineMinimoPercento: number }).margineMinimoPercento;
+      expect(r.body).toMatchObject({ versione: 2, sottoMargineMinimo: false, margineMinimoPercento: minimo });
+      // Prezzo a corpo deciso dal responsabile.
+      r = await invia('cora', 'put', url, { versione: 2, prezzoACorpoCentesimi: 3000000 });
+      expect(r.body.totali).toMatchObject({ prezzoCentesimi: 3000000, margineCentesimi: 1113280, marginePercento: 37.1 });
+      // Versione superata: 409, nulla cambia.
+      expect((await invia('cora', 'put', url, { versione: 2, contingenzaPercento: 20 })).status).toBe(409);
+      // Sotto il margine minimo l'avviso si accende.
+      r = await invia('cora', 'put', url, { versione: 3, prezzoACorpoCentesimi: 2000000 });
+      expect(r.body).toMatchObject({ sottoMargineMinimo: true });
+      r = await invia('cora', 'put', url, { versione: 4, prezzoACorpoCentesimi: 3000000 });
+      expect(r.body.versione).toBe(5);
+      // Il dettaglio ricalcola con le tariffe di oggi e dà gli stessi numeri.
+      const d = await come('cora', `/api/offerte/${offerta._id}`);
+      expect(d.body.revisione.totali.costoCentesimi).toBe(1886720);
+      expect(d.body.permessi).toEqual({ modifica: true, stima: true, vedeEuro: true, cambiaResponsabile: false });
+    });
+
+    it('controlla i dati della stima', async () => {
+      const url = `/api/offerte/${offerta._id}/revisioni/1`;
+      expect((await invia('cora', 'put', url, { versione: 5, gruppi: [{ nome: 'X', voci: [{ ruoloId: ruolo.pm, giorni: 1.25 }] }] })).status).toBe(400);
+      expect((await invia('cora', 'put', url, { versione: 5, gruppi: [{ nome: 'X', voci: [{ ruoloId: new mongoose.Types.ObjectId().toHexString(), giorni: 1 }] }] })).status).toBe(400);
+      expect((await invia('cora', 'put', url, { versione: 5, scontoPercento: 120 })).status).toBe(400);
+      expect((await invia('cora', 'put', `/api/offerte/${offerta._id}/revisioni/2`, { versione: 1 })).status).toBe(404);
+      const consuntivo = (await come('cora', '/api/offerte?testo=Parallela 0')).body[0];
+      expect((await invia('cora', 'put', `/api/offerte/${consuntivo._id}/revisioni/1`, { versione: 1, prezzoACorpoCentesimi: 100 })).status).toBe(400);
+    });
+
+    it('il TL stimatore cambia solo gruppi e voci e non vede euro in nessuna risposta', async () => {
+      const url = `/api/offerte/${offerta._id}/revisioni/1`;
+      // Nessun campo in euro, a qualunque profondità (centroCostoId è un id, non un importo).
+      const VIETATI = /centesimi|sconto|margine|prezzo|^costo|vendita|ruoliSenza/i;
+      const chiavi = (v: unknown): string[] =>
+        Array.isArray(v) ? v.flatMap(chiavi) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...chiavi(x)]) : [];
+      const senzaEuro = (corpo: unknown) => expect(chiavi(corpo).filter((k) => VIETATI.test(k))).toEqual([]);
+      const d = await come('tito', `/api/offerte/${offerta._id}`);
+      expect(d.status).toBe(200);
+      expect(d.body.permessi).toEqual({ modifica: false, stima: true, vedeEuro: false, cambiaResponsabile: false });
+      senzaEuro(d.body);
+      expect(d.body.revisione.totali.giorniConContingenza).toBe(77);
+      expect((await invia('tito', 'put', url, { versione: 5, scontoPercento: 0 })).status).toBe(403);
+      expect((await invia('tito', 'put', `/api/offerte/${offerta._id}`, { versione: 1, titolo: 'X' })).status).toBe(403);
+      const gruppi = portale();
+      gruppi[2].voci[0].giorni = 10;
+      const r = await invia('tito', 'put', url, { versione: 5, gruppi });
+      expect(r.status).toBe(200);
+      senzaEuro(r.body);
+      expect(r.body.totali.giorni).toBe(72);
+      const elenco = await come('tito', '/api/offerte');
+      expect(elenco.body.map((o: { numero: string }) => o.numero)).toEqual([offerta.numero]);
+      senzaEuro(elenco.body);
+      expect((await come('tito', `/api/offerte/${offerta._id}/revisioni/1`)).body).not.toHaveProperty('scontoPercento');
+    });
+
+    it('visibilità: chi non è coinvolto non la trova; commerciali, PMSenior e controller sì', async () => {
+      expect((await come('paola', `/api/offerte/${offerta._id}`)).status).toBe(404);
+      expect((await come('adele', '/api/offerte')).status).toBe(403);
+      for (const chi of ['sara', 'carlo']) {
+        const d = await come(chi, `/api/offerte/${offerta._id}`);
+        expect(d.status).toBe(200);
+        expect(d.body.permessi.vedeEuro).toBe(true);
+        expect(d.body.revisione.totali.costoCentesimi).toBeGreaterThan(0);
+      }
+      expect((await come('carlo', `/api/offerte/${offerta._id}`)).body.permessi.modifica).toBe(false);
+      const tutte = await come('sara', '/api/offerte');
+      expect(tutte.body).toHaveLength(7);
+      expect(tutte.body.find((o: { numero: string }) => o.numero === offerta.numero)).toMatchObject({ giorniConContingenza: 79.2, prezzoCentesimi: 3000000 });
+      // Paola vede solo le offerte di cui è responsabile.
+      expect((await come('paola', '/api/offerte')).body).toHaveLength(2);
+    });
+
+    it('testata: modifica con versione, responsabile cambiato solo da un PMSenior', async () => {
+      const url = `/api/offerte/${offerta._id}`;
+      expect((await invia('cora', 'put', url, { versione: 1, responsabileId: utente.paola.toHexString() })).status).toBe(403);
+      let r = await invia('cora', 'put', url, { versione: 1, titolo: 'Portale ordini B2B', scadenzaRisposta: '2026-12-20' });
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ titolo: 'Portale ordini B2B', versione: 2 });
+      expect((await invia('cora', 'put', url, { versione: 1, titolo: 'Vecchia' })).status).toBe(409);
+      expect((await invia('sara', 'put', url, { versione: 2, responsabileId: utente.tito.toHexString() })).status).toBe(400);
+      r = await invia('sara', 'put', url, { versione: 2, responsabileId: utente.paola.toHexString() });
+      expect(r.body).toMatchObject({ responsabile: { utenteId: utente.paola.toHexString() }, versione: 3 });
+      const p = await come('paola', url);
+      expect(p.body.permessi).toMatchObject({ modifica: true, vedeEuro: true });
+      expect((await come('cora', url)).body.permessi).toMatchObject({ modifica: false, vedeEuro: false });
+    });
+
+    it('lo storico registra creazione, testata e modifiche della stima', async () => {
+      const voci = await db.collection('audit_log').find({ collezione: { $in: ['offerte', 'offerte_revisioni'] } }).toArray();
+      expect(voci.filter((v) => v.collezione === 'offerte' && v.operazione === 'creazione')).toHaveLength(7);
+      const stima = voci.filter((v) => v.collezione === 'offerte_revisioni');
+      expect(stima.some((v) => v.dopo?.contingenzaPercento === 10 && v.dopo?.scontoPercento === 5)).toBe(true);
+      expect(stima.some((v) => v.dopo?.prezzoACorpoCentesimi === 3000000)).toBe(true);
+      expect(voci.some((v) => v.collezione === 'offerte' && v.dopo?.titolo === 'Portale ordini B2B')).toBe(true);
+      const persone = await come('cora', '/api/offerte/persone');
+      expect(persone.body.find((p: { email: string }) => p.email === 'tito@prova.it')).toMatchObject({ puoEssereResponsabile: false });
+      expect(persone.body.find((p: { email: string }) => p.email === 'cora@prova.it')).toMatchObject({ puoEssereResponsabile: true });
     });
   });
 });

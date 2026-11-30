@@ -56,3 +56,174 @@ export function margineGiorno(venditaCentesimi: number | null | undefined, costo
   if (venditaCentesimi == null || costoCentesimi == null || venditaCentesimi === 0) return null;
   return Math.round(((venditaCentesimi - costoCentesimi) / venditaCentesimi) * 1000) / 10;
 }
+
+// ---- Offerte e stima (blocco F2) ----
+
+export type TipoOfferta = 'corpo' | 'consuntivo' | 'pacchetto';
+export type StatoOfferta = 'bozza' | 'inApprovazione' | 'approvata' | 'inviata' | 'vinta' | 'persa' | 'ritirata';
+
+export const TIPI_OFFERTA: { valore: TipoOfferta; nome: string; spiegazione: string }[] = [
+  { valore: 'corpo', nome: 'A corpo', spiegazione: 'prezzo fisso per un risultato; il prezzo finale lo decide il responsabile' },
+  { valore: 'consuntivo', nome: 'A consuntivo', spiegazione: 'si fatturano i giorni lavorati alle tariffe di vendita; la stima è indicativa' },
+  { valore: 'pacchetto', nome: 'Pacchetto di giornate', spiegazione: 'un monte di giorni per ruolo a prezzo concordato' },
+];
+export const nomeTipo = (t: TipoOfferta) => TIPI_OFFERTA.find((x) => x.valore === t)?.nome ?? t;
+
+export const NOMI_STATO: Record<StatoOfferta, string> = {
+  bozza: 'Bozza',
+  inApprovazione: 'In approvazione',
+  approvata: 'Approvata',
+  inviata: 'Inviata',
+  vinta: 'Vinta',
+  persa: 'Persa',
+  ritirata: 'Ritirata',
+};
+/** Tono del pallino di stato (stili globali data-tono). */
+export const TONO_STATO: Record<StatoOfferta, string> = {
+  bozza: 'nessuno',
+  inApprovazione: 'attenzione',
+  approvata: 'linea',
+  inviata: 'linea',
+  vinta: 'bene',
+  persa: 'male',
+  ritirata: 'nessuno',
+};
+
+export interface Offerta {
+  _id: string;
+  numero: string;
+  clienteId: string;
+  titolo: string;
+  descrizione: string | null;
+  tipo: TipoOfferta;
+  stato: StatoOfferta;
+  responsabile: { utenteId: string };
+  stimatori: string[];
+  centroCostoId: string | null;
+  dataRichiesta: string | null;
+  scadenzaRisposta: string | null;
+  validitaGiorni: number | null;
+  inviataIl: string | null;
+  revisioneCorrente: number;
+  versione: number;
+  creatoIl: string | null;
+}
+
+/** Riga dell'elenco: prezzo e margine solo a chi vede gli euro di quell'offerta. */
+export interface OffertaInElenco extends Offerta {
+  giorniConContingenza: number;
+  prezzoCentesimi?: number | null;
+  marginePercento?: number | null;
+}
+
+export interface DatiTestata {
+  clienteId?: string;
+  titolo?: string;
+  descrizione?: string | null;
+  tipo?: TipoOfferta;
+  centroCostoId?: string | null;
+  dataRichiesta?: string | null;
+  scadenzaRisposta?: string | null;
+  validitaGiorni?: number | null;
+  stimatori?: string[];
+  responsabileId?: string;
+  versione?: number;
+}
+
+export interface Persona {
+  id: string;
+  email: string;
+  nome: string | null;
+  abilitazione: string | null;
+  puoEssereResponsabile: boolean;
+}
+export const nomePersona = (p: Persona | undefined) => (p ? (p.nome ?? p.email) : '');
+
+export interface VoceStima {
+  _id: string;
+  ruoloId: string;
+  giorni: number;
+  descrizione: string | null;
+}
+export interface GruppoStima {
+  _id: string;
+  nome: string;
+  voci: VoceStima[];
+}
+
+export interface TotaleRuolo {
+  ruoloId: string;
+  giorni: number;
+  giorniConContingenza: number;
+  costoCentesimiGiorno?: number | null;
+  costoCentesimi?: number | null;
+  venditaCentesimiGiorno?: number | null;
+  prezzoListinoCentesimi?: number | null;
+}
+
+/** Totali della revisione: gli importi ci sono solo per chi vede gli euro. */
+export interface TotaliStima {
+  perRuolo: TotaleRuolo[];
+  perGruppo: { nome: string; giorni: number; giorniConContingenza: number }[];
+  giorni: number;
+  giorniConContingenza: number;
+  costoCentesimi?: number | null;
+  prezzoListinoCentesimi?: number | null;
+  prezzoCalcolatoCentesimi?: number | null;
+  prezzoCentesimi?: number | null;
+  margineCentesimi?: number | null;
+  marginePercento?: number | null;
+  ruoliSenzaCosto?: string[];
+  ruoliSenzaVendita?: string[];
+}
+
+export interface Revisione {
+  _id: string;
+  offertaId: string;
+  numero: number;
+  stato: string;
+  gruppi: GruppoStima[];
+  contingenzaPercento: number;
+  condizioni: string | null;
+  versione: number;
+  totali: TotaliStima;
+  // Solo per chi vede gli euro:
+  scontoPercento?: number;
+  prezzoACorpoCentesimi?: number | null;
+  sottoMargineMinimo?: boolean;
+  margineMinimoPercento?: number;
+}
+
+export interface DatiRevisione {
+  versione: number;
+  gruppi?: GruppoStima[];
+  contingenzaPercento?: number;
+  scontoPercento?: number;
+  prezzoACorpoCentesimi?: number | null;
+  condizioni?: string | null;
+}
+
+export interface PermessiOfferta {
+  modifica: boolean;
+  stima: boolean;
+  vedeEuro: boolean;
+  cambiaResponsabile: boolean;
+}
+
+export interface DettaglioOfferta {
+  offerta: Offerta;
+  revisione: Revisione | null;
+  revisioni: { numero: number; stato: string }[];
+  permessi: PermessiOfferta;
+}
+
+/** Importi ("18.867,20 €") e giorni ("13,2") con il punto delle migliaia: gli stessi formati dei report. */
+export { euro, gg as giorniTesto } from '../consuntivazione/report-testi';
+
+/** Id nuovo per gruppi e voci creati nella pagina (24 cifre esadecimali, come gli ObjectId). */
+export function nuovoId(): string {
+  const tempo = Math.floor(Date.now() / 1000).toString(16).padStart(8, '0');
+  let resto = '';
+  for (let i = 0; i < 16; i++) resto += Math.floor(Math.random() * 16).toString(16);
+  return tempo + resto;
+}

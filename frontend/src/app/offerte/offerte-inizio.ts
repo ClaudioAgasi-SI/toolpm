@@ -61,6 +61,7 @@ export class OfferteInizio {
       descrizione: this.sessione.puo('creareOfferte')
         ? 'Nuova offerta, stima per ruolo con costo, prezzo e margine, approvazione, invio ed esito.'
         : 'Le offerte su cui sei invitato a stimare i giorni.',
+      percorso: 'elenco',
     });
     if (this.sessione.puo('vedereListino')) {
       voci.push({
