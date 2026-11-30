@@ -53,7 +53,7 @@ Da ogni stato aperto l'offerta si può anche **ritirare**; un'offerta inviata ol
 | Passaggio | Chi lo fa | Condizioni |
 | --- | --- | --- |
 | Bozza → In approvazione | responsabile | ogni ruolo con tariffa di costo e, a consuntivo o a pacchetto, di vendita; prezzo presente; tariffe e totali fotografati |
-| In approvazione → Approvata | PMSenior diverso da chi ha preparato la revisione | nota obbligatoria se il margine è sotto il minimo |
+| In approvazione → Approvata | PMSenior, anche se ha preparato lui la revisione | nota obbligatoria se il margine è sotto il minimo |
 | In approvazione → Bozza | stesso PMSenior | motivo obbligatorio; tariffe di nuovo calcolate al momento |
 | Approvata → Inviata | responsabile | data d'invio; la validità parte da qui |
 | Inviata → Bozza (nuova revisione) | responsabile | copia dell'ultima revisione; la precedente diventa superata |
@@ -69,7 +69,7 @@ Da ogni stato aperto l'offerta si può anche **ritirare**; un'offerta inviata ol
 5. **RO-5 Prezzo.** A consuntivo e pacchetto: giorni con contingenza × tariffa giornaliera di vendita del ruolo (listino del cliente se c'è, altrimenti standard), meno lo sconto. A corpo: il prezzo calcolato è una proposta, il responsabile inserisce il prezzo finale. Un ruolo senza tariffa di vendita è segnalato.
 6. **RO-6 Margine.** Prezzo meno costo, in euro e in percentuale; sotto il margine minimo (parametro, predefinito 25%) la pagina avvisa e l'approvazione chiede una nota.
 7. **RO-7 Revisioni.** Una revisione in bozza alla volta; all'invio in approvazione tariffe e totali sono fotografati. Dopo l'invio al cliente la revisione è congelata; una nuova revisione parte come copia della precedente, che diventa "superata". Storico delle revisioni con il confronto di giorni, prezzo e margine.
-8. **RO-8 Approvazione interna.** Prima dell'invio al cliente un PMSenior approva o respinge con motivo; chi ha preparato la revisione non può approvarla.
+8. **RO-8 Approvazione interna.** Prima dell'invio al cliente un PMSenior approva o respinge con motivo; un PMSenior può approvare anche la revisione preparata da lui (deciso il 30/11/2026), mentre commerciali e PM hanno sempre bisogno di un PMSenior.
 9. **RO-9 Invio ed esito.** Il responsabile segna l'offerta come inviata (data), poi vinta, persa (motivo da elenco e nota) o ritirata. Scaduta la validità senza esito, l'elenco la segnala.
 10. **RO-10 Dall'offerta al progetto.** Un'offerta vinta crea, su conferma, il progetto in Anagrafiche (vedi "Dall'offerta vinta al progetto"); offerta e progetto restano collegati.
 11. **RO-11 Elenco e pipeline.** Elenco con filtri (stato, cliente, responsabile, tipo, periodo), valore delle offerte aperte per stato, offerte in scadenza, tasso di successo del periodo per numero e per valore.
@@ -163,7 +163,7 @@ Nuovo modulo NestJS `src/offerte/`, percorsi sotto `/api/offerte`; la sezione ha
 | GET | `/api/offerte/:id/revisioni`, `/revisioni/:n` | chi la vede | Revisioni con stima e totali; confronto tra due revisioni |
 | PUT | `/api/offerte/:id/revisioni/:n` | responsabile, stimatori (solo gruppi e voci), PMSenior | Salva la bozza (gruppi, voci, contingenza, sconto, prezzo a corpo, condizioni) con la versione letta |
 | POST | `/api/offerte/:id/revisioni/:n/approvazione` | responsabile | Invia in approvazione: controlla tariffe e campi, fotografa tariffe e totali |
-| POST | `/api/offerte/:id/revisioni/:n/esito-approvazione` | PMSenior non autore | Approva (nota obbligatoria sotto il margine minimo) o respinge con motivo |
+| POST | `/api/offerte/:id/revisioni/:n/esito-approvazione` | PMSenior | Approva (nota obbligatoria sotto il margine minimo) o respinge con motivo |
 | POST | `/api/offerte/:id/invio` | responsabile | Segna inviata al cliente la revisione approvata |
 | POST | `/api/offerte/:id/revisioni` | responsabile | Nuova revisione come copia dell'ultima inviata |
 | POST | `/api/offerte/:id/esito` | responsabile, PMSenior | Vinta, persa (motivo) o ritirata |
@@ -198,7 +198,7 @@ Tutte e dodici le proposte sono state confermate così come sono il 26/11/2026.
 | 4 | Da dove viene il prezzo? | Nuovo listino giornaliero per ruolo, standard e per cliente, meno lo sconto; a corpo il prezzo finale lo decide il responsabile |
 | 5 | Chi prepara le offerte? | PM, PMSenior e un nuovo ruolo globale **commerciale**, assegnato dall'amministratore come il ruolo controller |
 | 6 | Chi vede costi e margini? | Responsabile (PM, PMSenior, commerciale), PMSenior, controller; i TL stimatori solo i giorni |
-| 7 | Serve sempre l'approvazione prima dell'invio? | Sì, di un PMSenior diverso da chi ha preparato la revisione; sotto il margine minimo del 25% con una nota |
+| 7 | Serve sempre l'approvazione prima dell'invio? | Sì, di un PMSenior; sotto il margine minimo del 25% con una nota. Dal 30/11/2026 il PMSenior può approvare anche le revisioni preparate da lui (prima serviva un PMSenior diverso dall'autore) |
 | 8 | Come si gestiscono le modifiche dopo l'invio? | Revisione congelata; ogni modifica apre una nuova revisione, la precedente diventa superata |
 | 9 | Cosa crea un'offerta vinta? | Un progetto In valutazione con cliente, centro di costo, PM, attività dai gruppi e stime manageriali (giorni e costo); il prezzo resta sull'offerta |
 | 10 | Come si numerano le offerte? | OFF-AAAA-NNNN, progressivo per anno |

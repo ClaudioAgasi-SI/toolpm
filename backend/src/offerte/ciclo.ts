@@ -30,8 +30,8 @@ export interface RevisionePerCiclo {
 
 /**
  * Azioni che il soggetto può fare adesso sull'offerta, nell'ordine in cui le mostra la barra di stato.
- * Responsabile e PMSenior (modificaOfferta) guidano l'offerta; approva o respinge un PMSenior che non ha
- * preparato la revisione.
+ * Responsabile e PMSenior (modificaOfferta) guidano l'offerta; approva o respinge un PMSenior, anche se ha
+ * preparato lui la revisione.
  */
 export function azioniPossibili(s: Soggetto, o: OffertaPerCiclo, rev: RevisionePerCiclo | null): Azione[] {
   const guida = modificaOfferta(s, o);
@@ -44,12 +44,10 @@ export function azioniPossibili(s: Soggetto, o: OffertaPerCiclo, rev: RevisioneP
   return azioni;
 }
 
-/** Perché un PMSenior non vede "Approva" su una revisione in approvazione (null se non serve dirlo). */
+/** Chi non può approvare vede che la revisione aspetta un PMSenior (null se non serve dirlo). */
 export function notaApprovazione(s: Soggetto, o: OffertaPerCiclo, rev: RevisionePerCiclo | null): string | null {
   if (o.stato !== 'inApprovazione' || rev?.stato !== 'inApprovazione') return null;
-  if (s.abilitazione === 'PMSenior' && rev.preparataDa === s.id) return 'Hai preparato tu questa revisione: la approva o la respinge un altro PMSenior.';
-  if (s.abilitazione !== 'PMSenior') return 'In attesa dell\'approvazione di un PMSenior.';
-  return null;
+  return s.abilitazione === 'PMSenior' ? null : 'In attesa dell\'approvazione di un PMSenior.';
 }
 
 /**

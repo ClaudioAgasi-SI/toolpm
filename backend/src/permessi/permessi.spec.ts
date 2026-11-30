@@ -371,9 +371,9 @@ describe('offerte (fase 5)', () => {
     for (const s of [COMM, CONTROLLER, TL_ESTERNO]) expect(stimaOfferta(s, OFFERTA_PM)).toBe(false);
   });
 
-  it('approvazione: un PMSenior che non ha preparato la revisione', () => {
+  it('approvazione: un PMSenior, anche sulla revisione preparata da lui (decisione cambiata il 30/11/2026)', () => {
     expect(puoApprovareRevisione(PMSENIOR, { preparataDa: PM.id })).toBe(true);
-    expect(puoApprovareRevisione(PMSENIOR, { preparataDa: PMSENIOR.id })).toBe(false);
+    expect(puoApprovareRevisione(PMSENIOR, { preparataDa: PMSENIOR.id })).toBe(true);
     for (const s of [PM, COMM, CONTROLLER, TL]) expect(puoApprovareRevisione(s, { preparataDa: 'altri' })).toBe(false);
   });
 });

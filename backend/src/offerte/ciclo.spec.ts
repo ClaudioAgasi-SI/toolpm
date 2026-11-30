@@ -18,12 +18,12 @@ describe('ciclo di vita: azioni possibili (F3)', () => {
     expect(azioniPossibili(CARLO, offerta('bozza'), { stato: 'bozza' })).toEqual([]);
   });
 
-  it('in approvazione: approva o respinge solo un PMSenior che non l\'ha preparata', () => {
+  it('in approvazione: approva o respinge un PMSenior, anche se l\'ha preparata lui', () => {
     const rev = { stato: 'inApprovazione' as const, preparataDa: 'sara' };
     expect(azioniPossibili(ADA, offerta('inApprovazione'), rev)).toEqual(['approva', 'respingi', 'ritira']);
-    expect(azioniPossibili(SARA, offerta('inApprovazione'), rev)).toEqual(['ritira']);
+    expect(azioniPossibili(SARA, offerta('inApprovazione'), rev)).toEqual(['approva', 'respingi', 'ritira']);
     expect(azioniPossibili(COMM, offerta('inApprovazione'), rev)).toEqual(['ritira']);
-    expect(notaApprovazione(SARA, offerta('inApprovazione'), rev)).toMatch(/un altro PMSenior/);
+    expect(notaApprovazione(SARA, offerta('inApprovazione'), rev)).toBeNull();
     expect(notaApprovazione(COMM, offerta('inApprovazione'), rev)).toMatch(/In attesa/);
     expect(notaApprovazione(ADA, offerta('inApprovazione'), rev)).toBeNull();
   });

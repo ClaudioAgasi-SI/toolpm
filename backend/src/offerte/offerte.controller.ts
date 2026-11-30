@@ -110,10 +110,10 @@ export class OfferteController {
   @Permesso('vedereOfferte')
   @ApiOperation({
     summary: 'Approva (nota obbligatoria sotto il margine minimo) o respinge con motivo la revisione in approvazione',
-    description: 'Solo un PMSenior che non ha preparato la revisione (403 all\'autore). Respinta, la revisione torna in bozza.',
+    description: 'Un PMSenior, anche se ha preparato lui la revisione. Respinta, la revisione torna in bozza.',
   })
   @ApiBody({ schema: { example: { decisione: 'approva', versione: 8, nota: 'Margine basso accettato: cliente strategico' } } })
-  @ApiForbiddenResponse({ description: 'Non PMSenior, o autore della revisione' })
+  @ApiForbiddenResponse({ description: 'Non PMSenior' })
   esitoApprovazione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('n') n: string, @Body() body: unknown) {
     return this.service.esitoApprovazione(u, id, n, body);
   }

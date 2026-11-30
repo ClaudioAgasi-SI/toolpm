@@ -68,7 +68,7 @@ const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'v
         <form class="modulo" (ngSubmit)="conferma(a)">
           @switch (a) {
             @case ('inviaInApprovazione') {
-              <p>Tariffe e totali restano fotografati a oggi e la stima non si modifica più, salvo rifiuto. Approva un PMSenior diverso da chi invia.</p>
+              <p>Tariffe e totali restano fotografati a oggi e la stima non si modifica più, salvo rifiuto. Approva un PMSenior.</p>
               @if (!stimaSalvata()) {
                 <p class="errore">La stima ha modifiche non ancora salvate: attendi "Salvato".</p>
               }

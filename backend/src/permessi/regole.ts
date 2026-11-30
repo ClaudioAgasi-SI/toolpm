@@ -395,8 +395,12 @@ export function puoEssereResponsabileOfferta(s: Soggetto): boolean {
   return eCommerciale(s) || ePMoPMSenior(s);
 }
 
-/** Approva o respinge una revisione: un PMSenior che non l'ha preparata (decisione 7). */
+/**
+ * Approva o respinge una revisione: un PMSenior, anche se l'ha preparata lui (decisione 7, cambiata il
+ * 30/11/2026: prima serviva un PMSenior diverso dall'autore). La firma dell'approvazione resta nello storico.
+ */
 export function puoApprovareRevisione(s: Soggetto, revisione: { preparataDa?: string | null }): boolean {
-  return ePMSenior(s) && revisione.preparataDa !== s.id;
+  void revisione;
+  return ePMSenior(s);
 }
 

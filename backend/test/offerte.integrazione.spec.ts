@@ -5,7 +5,7 @@
  * F1: listino di vendita (permessi, sovrapposizioni, storico) e tariffe applicabili alla data.
  * F2: creazione con numero progressivo (anche in parallelo), testata, stima dell'esempio "Portale ordini" al
  *     centesimo, versione e 409, stimatori senza euro, visibilità e storico.
- * F3: ciclo di vita completo (approvazione con i controlli e la fotografia delle tariffe, autore che non approva,
+ * F3: ciclo di vita completo (approvazione con i controlli e la fotografia delle tariffe, PMSenior che approva la sua,
  *     nota sotto il margine minimo, rifiuto, invio, revisione congelata, nuova revisione, scadenza, esito, ritiro).
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
@@ -478,15 +478,20 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
         expect((await db.collection('offerte_revisioni').findOne({ offertaId: new mongoose.Types.ObjectId(offerta._id), numero: 1 }))!.tariffe).toBeNull();
       });
 
-      it('l\'autore PMSenior non approva la propria revisione', async () => {
+      it('il PMSenior approva anche la revisione preparata da lui (decisione cambiata il 30/11/2026)', async () => {
         const sua = (await invia('sara', 'post', '/api/offerte', { clienteId: cliente, titolo: 'Di sara', tipo: 'corpo' })).body;
         const s1 = await invia('sara', 'put', `/api/offerte/${sua._id}/revisioni/1`, { versione: 1, gruppi: [{ nome: 'A', voci: [{ ruoloId: ruolo.pm, giorni: 5 }] }], prezzoACorpoCentesimi: 400000 });
         const inviata = await invia('sara', 'post', `/api/offerte/${sua._id}/revisioni/1/approvazione`, { versione: s1.body.versione });
-        expect(inviata.body.azioni).toEqual(['ritira']);
-        expect(inviata.body.notaAzioni).toMatch(/un altro PMSenior/);
+        expect(inviata.body.azioni).toEqual(['approva', 'respingi', 'ritira']);
+        expect(inviata.body.notaAzioni).toBeNull();
         const r = await invia('sara', 'post', `/api/offerte/${sua._id}/revisioni/1/esito-approvazione`, { decisione: 'approva', versione: inviata.body.revisione.versione });
-        expect(r.status).toBe(403);
-        expect(r.body.message).toMatch(/un altro PMSenior/);
+        expect(r.status).toBe(200);
+        expect(r.body.revisione).toMatchObject({ stato: 'approvata', preparataDa: utente.sara.toHexString(), approvazione: { da: utente.sara.toHexString() } });
+        // Un PM resta senza approvazione, anche sulla sua.
+        const dipaola = (await invia('paola', 'post', '/api/offerte', { clienteId: cliente, titolo: 'Di paola', tipo: 'corpo' })).body;
+        const p1 = await invia('paola', 'put', `/api/offerte/${dipaola._id}/revisioni/1`, { versione: 1, gruppi: [{ nome: 'A', voci: [{ ruoloId: ruolo.pm, giorni: 5 }] }], prezzoACorpoCentesimi: 400000 });
+        const pi = await invia('paola', 'post', `/api/offerte/${dipaola._id}/revisioni/1/approvazione`, { versione: p1.body.versione });
+        expect((await invia('paola', 'post', `/api/offerte/${dipaola._id}/revisioni/1/esito-approvazione`, { decisione: 'approva', versione: pi.body.revisione.versione })).status).toBe(403);
       });
 
       it('approvata con le tariffe fotografate: un cambio di tariffe non la tocca; poi inviata e congelata', async () => {

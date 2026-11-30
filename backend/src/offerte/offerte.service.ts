@@ -269,7 +269,7 @@ export class OfferteService {
 
   /**
    * In approvazione → Approvata (nota obbligatoria sotto il margine minimo) oppure → Bozza con il motivo del
-   * rifiuto (le tariffe si ricalcolano di nuovo da oggi). Solo un PMSenior che non ha preparato la revisione.
+   * rifiuto (le tariffe si ricalcolano di nuovo da oggi). Un PMSenior, anche se ha preparato lui la revisione.
    */
   async esitoApprovazione(s: Soggetto, id: string, n: string, body: unknown) {
     const o = await this.trovaVisibile(s, id);
@@ -363,7 +363,6 @@ export class OfferteService {
     if (rev.numero !== o.revisioneCorrente) throw new ConflictException(`La revisione ${rev.numero} non è più la corrente`);
     if (azioniPossibili(s, o, rev).includes(azione)) return rev;
     if (azione === 'approva' || azione === 'respingi') {
-      if (o.stato === 'inApprovazione' && ePMSenior(s) && rev.preparataDa === s.id) throw new ForbiddenException('Hai preparato tu questa revisione: la approva o la respinge un altro PMSenior');
       if (!ePMSenior(s)) throw new ForbiddenException('Approva o respinge un PMSenior');
     } else if (!modificaOfferta(s, o)) {
       throw new ForbiddenException('Questa azione la fanno il responsabile e i PMSenior');

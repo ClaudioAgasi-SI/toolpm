@@ -255,7 +255,7 @@ export interface DettaglioOfferta {
   permessi: PermessiOfferta;
   /** Azioni del ciclo di vita possibili ora per chi legge (F3). */
   azioni: Azione[];
-  /** Perché manca un'azione attesa (es. l'autore che non può approvare). */
+  /** Perché manca un'azione attesa (es. la revisione che aspetta un PMSenior). */
   notaAzioni: string | null;
   motiviPerdita: string[];
 }
