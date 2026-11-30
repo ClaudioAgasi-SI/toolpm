@@ -6,9 +6,11 @@ import { inCentesimi, inEuro } from '../comuni/modelli';
 import { messaggioErrore } from '../core/errori';
 import {
   type DatiRevisione,
+  dataIt,
   euro,
   giorniTesto,
   type GruppoStima,
+  NOMI_STATO_REVISIONE,
   nuovoId,
   type PermessiOfferta,
   type Revisione,
@@ -213,7 +215,11 @@ const ATTESA_MS = 800;
           @if (senzaVendita().length) {
             <p class="pallino avviso" data-tono="attenzione">Senza tariffa di vendita: {{ senzaVendita().join(', ') }}</p>
           }
-          <p class="nota">Tariffe valide oggi; dall'invio in approvazione resteranno quelle di quel giorno.</p>
+          @if (revisione().dataRiferimento) {
+            <p class="nota">Tariffe del {{ dataIt(revisione().dataRiferimento) }}, fotografate all'invio in approvazione: un cambio di listino non le tocca.</p>
+          } @else {
+            <p class="nota">Tariffe valide oggi; dall'invio in approvazione resteranno quelle di quel giorno.</p>
+          }
         </aside>
       }
     </div>
@@ -261,11 +267,14 @@ export class StimaOfferta {
   readonly tipo = input.required<TipoOfferta>();
   /** Chiede alla pagina di ricaricare l'offerta (dopo un conflitto). */
   readonly ricarica = output<void>();
-  /** Revisione salvata, per aggiornare la pagina (es. i giorni nell'intestazione). */
+  /** Revisione salvata, per aggiornare la pagina (es. i giorni nell'intestazione e la versione per l'invio). */
   readonly salvata = output<Revisione>();
+  /** Vero quando non ci sono modifiche in attesa di salvataggio (la barra di stato aspetta prima dell'invio). */
+  readonly pulita = output<boolean>();
 
   protected readonly euro = euro;
   protected readonly giorniTesto = giorniTesto;
+  protected readonly dataIt = dataIt;
 
   protected readonly gruppi = signal<GruppoStima[]>([]);
   protected contingenza = 0;
@@ -289,7 +298,7 @@ export class StimaOfferta {
   protected readonly senzaCosto = computed(() => (this.totali().ruoliSenzaCosto ?? []).map((id) => this.nomeRuolo(id)));
   protected readonly senzaVendita = computed(() => (this.totali().ruoliSenzaVendita ?? []).map((id) => this.nomeRuolo(id)));
   protected readonly testoStato = computed(() => {
-    if (!this.modificabile()) return this.revisione().stato === 'bozza' ? 'Sola lettura' : `Revisione ${this.revisione().stato}: non si modifica`;
+    if (!this.modificabile()) return this.revisione().stato === 'bozza' ? 'Sola lettura' : `Revisione ${NOMI_STATO_REVISIONE[this.revisione().stato].toLowerCase()}: non si modifica`;
     return { salvato: 'Salvato', modificato: 'Modifiche da salvare…', inCorso: 'Salvataggio…', daCorreggere: 'Da correggere', errore: 'Non salvato', conflitto: 'Non salvato' }[this.stato()];
   });
 
@@ -299,8 +308,12 @@ export class StimaOfferta {
       const r = this.revisione();
       untracked(() => this.carica(r));
     });
+    effect(() => this.pulita.emit(this.stato() === 'salvato'));
+    // Uscendo dalla linguetta (o dalla pagina) con una modifica in attesa, la si salva subito invece di perderla.
     inject(DestroyRef).onDestroy(() => {
-      if (this.timer) clearTimeout(this.timer);
+      if (!this.timer) return;
+      clearTimeout(this.timer);
+      this.salva();
     });
   }
 

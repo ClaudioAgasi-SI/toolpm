@@ -5,6 +5,8 @@
  * F1: listino di vendita (permessi, sovrapposizioni, storico) e tariffe applicabili alla data.
  * F2: creazione con numero progressivo (anche in parallelo), testata, stima dell'esempio "Portale ordini" al
  *     centesimo, versione e 409, stimatori senza euro, visibilità e storico.
+ * F3: ciclo di vita completo (approvazione con i controlli e la fotografia delle tariffe, autore che non approva,
+ *     nota sotto il margine minimo, rifiuto, invio, revisione congelata, nuova revisione, scadenza, esito, ritiro).
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -419,6 +421,148 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
       const persone = await come('cora', '/api/offerte/persone');
       expect(persone.body.find((p: { email: string }) => p.email === 'tito@prova.it')).toMatchObject({ puoEssereResponsabile: false });
       expect(persone.body.find((p: { email: string }) => p.email === 'cora@prova.it')).toMatchObject({ puoEssereResponsabile: true });
+    });
+
+    describe('F3 — ciclo di vita', () => {
+      const url = () => `/api/offerte/${offerta._id}`;
+      const dettaglio = async (chi = 'paola') => (await come(chi, url())).body;
+      const versioneRev = async () => (await dettaglio()).revisione.versione as number;
+
+      it('invio in approvazione: lo stimatore no; versione superata 409; stima vuota o senza tariffe 400 con i problemi', async () => {
+        expect((await dettaglio()).azioni).toEqual(['inviaInApprovazione', 'ritira']);
+        expect((await dettaglio('tito')).azioni).toEqual([]);
+        expect((await invia('tito', 'post', `${url()}/revisioni/1/approvazione`, { versione: await versioneRev() })).status).toBe(403);
+        expect((await invia('paola', 'post', `${url()}/revisioni/1/approvazione`, { versione: 1 })).status).toBe(409);
+        // Un'offerta a consuntivo con un ruolo senza tariffe, poi una vuota.
+        const altra = (await invia('paola', 'post', '/api/offerte', { clienteId: cliente, titolo: 'Senza tariffe', tipo: 'consuntivo' })).body;
+        const tester = (await db.collection('ruoli').findOne({ codice: 'TEST' }))!._id.toHexString();
+        const salvata = await invia('paola', 'put', `/api/offerte/${altra._id}/revisioni/1`, { versione: 1, gruppi: [{ nome: 'Test', voci: [{ ruoloId: tester, giorni: 3 }] }] });
+        const r = await invia('paola', 'post', `/api/offerte/${altra._id}/revisioni/1/approvazione`, { versione: salvata.body.versione });
+        expect(r.status).toBe(400);
+        expect(r.body.problemi).toEqual(['Manca la tariffa di costo per: TEST.', 'Manca la tariffa di vendita per: TEST.']);
+        const vuota = (await invia('paola', 'post', '/api/offerte', { clienteId: cliente, titolo: 'Vuota', tipo: 'corpo' })).body;
+        const v = await invia('paola', 'post', `/api/offerte/${vuota._id}/revisioni/1/approvazione`, { versione: 1 });
+        expect(v.body.problemi).toEqual(['La stima è vuota: servono giorni su almeno una voce.', 'Manca il prezzo a corpo.']);
+        // Ritiro da bozza.
+        const ritirata = await invia('paola', 'post', `/api/offerte/${vuota._id}/esito`, { stato: 'ritirata', nota: 'Cliente non più interessato' });
+        expect(ritirata.body.offerta).toMatchObject({ stato: 'ritirata', esito: { stato: 'ritirata', nota: 'Cliente non più interessato' } });
+        expect(ritirata.body.azioni).toEqual([]);
+        expect((await invia('paola', 'put', `/api/offerte/${vuota._id}`, { versione: ritirata.body.offerta.versione, titolo: 'X' })).status).toBe(409);
+      });
+
+      it('sotto il margine minimo: invio, l\'autore non approva, nota obbligatoria, rifiuto con motivo torna in bozza', async () => {
+        let v = await versioneRev();
+        v = (await invia('paola', 'put', `${url()}/revisioni/1`, { versione: v, prezzoACorpoCentesimi: 2000000 })).body.versione;
+        const r = await invia('paola', 'post', `${url()}/revisioni/1/approvazione`, { versione: v });
+        expect(r.status).toBe(200);
+        expect(r.body.offerta.stato).toBe('inApprovazione');
+        expect(r.body.revisione).toMatchObject({ stato: 'inApprovazione', preparataDa: utente.paola.toHexString(), sottoMargineMinimo: true });
+        expect(r.body.notaAzioni).toMatch(/PMSenior/);
+        const rev = await db.collection('offerte_revisioni').findOne({ offertaId: new mongoose.Types.ObjectId(offerta._id), numero: 1 });
+        expect(rev!.tariffe).toHaveLength(5);
+        expect(rev!.dataRiferimento).toBeInstanceOf(Date);
+        // Congelata: la stima non si modifica più, nemmeno dal responsabile.
+        expect((await invia('paola', 'put', `${url()}/revisioni/1`, { versione: r.body.revisione.versione, contingenzaPercento: 0 })).status).toBe(409);
+        // Paola (PM) non approva; sara sì, ma senza nota sotto il minimo è rifiutata.
+        const vr = r.body.revisione.versione;
+        expect((await invia('paola', 'post', `${url()}/revisioni/1/esito-approvazione`, { decisione: 'approva', versione: vr })).status).toBe(403);
+        expect((await dettaglio('sara')).azioni).toEqual(['approva', 'respingi', 'ritira']);
+        const senzaNota = await invia('sara', 'post', `${url()}/revisioni/1/esito-approvazione`, { decisione: 'approva', versione: vr });
+        expect(senzaNota.status).toBe(400);
+        expect(senzaNota.body.message).toMatch(/nota: obbligatoria/);
+        expect((await invia('sara', 'post', `${url()}/revisioni/1/esito-approvazione`, { decisione: 'respingi', versione: vr })).status).toBe(400);
+        const respinta = await invia('sara', 'post', `${url()}/revisioni/1/esito-approvazione`, { decisione: 'respingi', versione: vr, motivo: 'Prezzo troppo basso' });
+        expect(respinta.status).toBe(200);
+        expect(respinta.body.offerta.stato).toBe('bozza');
+        expect(respinta.body.revisione).toMatchObject({ stato: 'bozza', preparataDa: null, rifiuto: { da: utente.sara.toHexString(), motivo: 'Prezzo troppo basso' } });
+        expect((await db.collection('offerte_revisioni').findOne({ offertaId: new mongoose.Types.ObjectId(offerta._id), numero: 1 }))!.tariffe).toBeNull();
+      });
+
+      it('l\'autore PMSenior non approva la propria revisione', async () => {
+        const sua = (await invia('sara', 'post', '/api/offerte', { clienteId: cliente, titolo: 'Di sara', tipo: 'corpo' })).body;
+        const s1 = await invia('sara', 'put', `/api/offerte/${sua._id}/revisioni/1`, { versione: 1, gruppi: [{ nome: 'A', voci: [{ ruoloId: ruolo.pm, giorni: 5 }] }], prezzoACorpoCentesimi: 400000 });
+        const inviata = await invia('sara', 'post', `/api/offerte/${sua._id}/revisioni/1/approvazione`, { versione: s1.body.versione });
+        expect(inviata.body.azioni).toEqual(['ritira']);
+        expect(inviata.body.notaAzioni).toMatch(/un altro PMSenior/);
+        const r = await invia('sara', 'post', `/api/offerte/${sua._id}/revisioni/1/esito-approvazione`, { decisione: 'approva', versione: inviata.body.revisione.versione });
+        expect(r.status).toBe(403);
+        expect(r.body.message).toMatch(/un altro PMSenior/);
+      });
+
+      it('approvata con le tariffe fotografate: un cambio di tariffe non la tocca; poi inviata e congelata', async () => {
+        let v = await versioneRev();
+        v = (await invia('paola', 'put', `${url()}/revisioni/1`, { versione: v, prezzoACorpoCentesimi: 3000000 })).body.versione;
+        const inv = await invia('paola', 'post', `${url()}/revisioni/1/approvazione`, { versione: v });
+        const costo = inv.body.revisione.totali.costoCentesimi as number;
+        const ok = await invia('sara', 'post', `${url()}/revisioni/1/esito-approvazione`, { decisione: 'approva', versione: inv.body.revisione.versione });
+        expect(ok.status).toBe(200);
+        expect(ok.body.offerta.stato).toBe('approvata');
+        expect(ok.body.revisione.approvazione).toMatchObject({ da: utente.sara.toHexString(), nota: null });
+        expect(ok.body.azioni).toEqual(['segnaInviata', 'ritira']);
+        expect((await dettaglio()).azioni).toEqual(['segnaInviata', 'ritira']);
+        // Il costo del PM raddoppia: la revisione approvata resta com'era.
+        await db.collection('tariffe_standard').updateOne({ ruoloId: new mongoose.Types.ObjectId(ruolo.pm) }, { $set: { centesimiOra: 9000 } });
+        expect((await dettaglio()).revisione.totali.costoCentesimi).toBe(costo);
+        await db.collection('tariffe_standard').updateOne({ ruoloId: new mongoose.Types.ObjectId(ruolo.pm) }, { $set: { centesimiOra: 4500 } });
+        // Invio al cliente: non dal non responsabile, non nel futuro.
+        expect((await invia('cora', 'post', `${url()}/invio`, {})).status).toBe(403);
+        expect((await invia('paola', 'post', `${url()}/invio`, { data: '2999-01-01' })).status).toBe(400);
+        const spedita = await invia('paola', 'post', `${url()}/invio`, { data: '2026-01-02' });
+        expect(spedita.status).toBe(200);
+        expect(spedita.body.offerta).toMatchObject({ stato: 'inviata', inviataIl: '2026-01-02T00:00:00.000Z', scaduta: true });
+        expect(spedita.body.revisione).toMatchObject({ stato: 'inviata', inviataIl: '2026-01-02T00:00:00.000Z' });
+        expect(spedita.body.azioni).toEqual(['nuovaRevisione', 'vinta', 'persa', 'ritira']);
+        expect((await come('sara', '/api/offerte')).body.find((o: { _id: string }) => o._id === offerta._id)).toMatchObject({ scaduta: true });
+      });
+
+      it('nuova revisione: copia con gli stessi id, la precedente superata e non più modificabile', async () => {
+        const prima = (await dettaglio()).revisione;
+        const r = await invia('paola', 'post', `${url()}/revisioni`);
+        expect(r.status).toBe(200);
+        expect(r.body.offerta).toMatchObject({ stato: 'bozza', revisioneCorrente: 2, inviataIl: null, scaduta: false });
+        expect(r.body.revisione).toMatchObject({ numero: 2, stato: 'bozza', prezzoACorpoCentesimi: 3000000, approvazione: null, rifiuto: null });
+        expect(r.body.revisione.gruppi.map((g: { _id: string }) => g._id)).toEqual(prima.gruppi.map((g: { _id: string }) => g._id));
+        expect(r.body.revisioni.map((x: { numero: number; stato: string }) => `${x.numero}:${x.stato}`)).toEqual(['1:superata', '2:bozza']);
+        expect(r.body.revisioni[0]).toMatchObject({ prezzoCentesimi: 3000000, inviataIl: '2026-01-02T00:00:00.000Z' });
+        expect((await invia('paola', 'put', `${url()}/revisioni/1`, { versione: 99, contingenzaPercento: 0 })).status).toBe(409);
+        expect((await invia('paola', 'post', `${url()}/revisioni`)).status).toBe(409);
+        // La vecchia revisione si legge ancora, con i suoi numeri.
+        expect((await come('paola', `${url()}/revisioni/1`)).body).toMatchObject({ stato: 'superata', prezzoACorpoCentesimi: 3000000 });
+      });
+
+      it('esito: vinta o persa solo dopo l\'invio, persa con un motivo dei parametri; poi nessuna azione', async () => {
+        expect((await invia('paola', 'post', `${url()}/esito`, { stato: 'vinta' })).status).toBe(400);
+        const v = await versioneRev();
+        const inv = await invia('paola', 'post', `${url()}/revisioni/2/approvazione`, { versione: v });
+        await invia('sara', 'post', `${url()}/revisioni/2/esito-approvazione`, { decisione: 'approva', versione: inv.body.revisione.versione });
+        await invia('paola', 'post', `${url()}/invio`, {});
+        expect((await invia('tito', 'post', `${url()}/esito`, { stato: 'persa', motivo: 'Prezzo' })).status).toBe(403);
+        expect((await invia('paola', 'post', `${url()}/esito`, { stato: 'persa', motivo: 'Antipatia' })).status).toBe(400);
+        const persa = await invia('paola', 'post', `${url()}/esito`, { stato: 'persa', motivo: 'Prezzo', nota: 'Concorrente più basso' });
+        expect(persa.status).toBe(200);
+        expect(persa.body.offerta).toMatchObject({ stato: 'persa', esito: { stato: 'persa', motivo: 'Prezzo', nota: 'Concorrente più basso', da: utente.paola.toHexString() } });
+        expect(persa.body.azioni).toEqual([]);
+        expect(persa.body.motiviPerdita).toContain('Prezzo');
+        expect((await invia('paola', 'post', `${url()}/esito`, { stato: 'ritirata' })).status).toBe(400);
+      });
+
+      it('ogni passaggio di stato è nello storico', async () => {
+        const voci = await db.collection('audit_log').find({ collezione: 'offerte', documentoId: offerta._id }).sort({ il: 1, _id: 1 }).toArray();
+        const passaggi = voci.filter((v) => String(v.operazione).startsWith('stato: ')).map((v) => v.operazione);
+        expect(passaggi).toEqual([
+          'stato: inApprovazione',
+          'stato: bozza',
+          'stato: inApprovazione',
+          'stato: approvata',
+          'stato: inviata',
+          'stato: bozza',
+          'stato: inApprovazione',
+          'stato: approvata',
+          'stato: inviata',
+          'stato: persa',
+        ]);
+        expect(voci.find((v) => v.operazione === 'stato: bozza')?.dopo).toMatchObject({ motivo: 'Prezzo troppo basso' });
+      });
     });
   });
 });

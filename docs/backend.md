@@ -468,6 +468,17 @@ Sezione Offerte e preventivi; analisi in [analisi-offerte.md](analisi-offerte.md
   | PUT | `/api/offerte/:id/revisioni/:n` | responsabile, PMSenior, stimatori | Salva la bozza della revisione corrente con la `versione` letta (409 se superata): `gruppi` [{_id, nome, voci [{_id, ruoloId, giorni, descrizione}]}], `contingenzaPercento`, `scontoPercento`, `prezzoACorpoCentesimi` (solo a corpo), `condizioni`. Gli stimatori mandano solo `gruppi` (403 altrimenti) |
 
   Regole: giorni da 0 a 10.000 in mezze giornate; ruoli esistenti; fino a 50 gruppi da 100 voci; gli `_id` validi di gruppi e voci si conservano (servono al confronto tra revisioni, F3). I totali (`calcolaStima`) si ricalcolano a ogni salvataggio con le tariffe di oggi (`ListinoService.tariffePerStima` per il cliente dell'offerta e `oreGiorno`) e si salvano sulla revisione; la lettura di una bozza li ricalcola. `vistaRevisione` toglie a chi non vede gli euro sconto, prezzo a corpo, importi dei totali, ruoli senza tariffa e avviso del margine: i campi non ci sono proprio nella risposta. Storico (`audit_log`): creazione dell'offerta, modifiche della testata, e a ogni salvataggio della stima le differenze di giorni totali, gruppi (nome e giorni), contingenza, sconto, prezzo a corpo e condizioni. Nuova regola `puoEssereResponsabileOfferta` in `regole.ts`.
+- **Ciclo di vita (blocco F3)** (regole pure in `ciclo.ts`: `azioniPossibili`, `notaApprovazione`, `controlliInvio`, `fotografiaTariffe`, `fineValidita`, `scaduta`, `leggiEsito`). Ogni azione risponde con il dettaglio aggiornato (come `GET /api/offerte/:id`, che ora contiene anche `azioni`, `notaAzioni`, `motiviPerdita` e, per ogni revisione, stato, data d'invio, giorni e — a chi vede gli euro — prezzo e margine; l'offerta ha `fineValidita` e `scaduta`).
+
+  | Metodo | Percorso | Chi | Descrizione |
+  |---|---|---|---|
+  | POST | `/api/offerte/:id/revisioni/:n/approvazione` | responsabile, PMSenior | Bozza → In approvazione con la `versione` della stima. Controlli: stima non vuota, tariffa di costo per ogni ruolo, a consuntivo o a pacchetto anche di vendita, a corpo il prezzo deciso; 400 `{message, problemi}`. Fotografa `tariffe`, `totali` e `dataRiferimento` (oggi), firma `preparataDa` |
+  | POST | `/api/offerte/:id/revisioni/:n/esito-approvazione` | PMSenior non autore (403 all'autore) | `{decisione: approva, nota}`: nota obbligatoria se il margine fotografato è sotto il minimo; `{decisione: respingi, motivo}`: la revisione torna in bozza con `rifiuto`, tariffe e data di riferimento azzerate |
+  | POST | `/api/offerte/:id/invio` | responsabile, PMSenior | Approvata → Inviata con `data` (oggi se manca, mai nel futuro): revisione congelata, parte la validità |
+  | POST | `/api/offerte/:id/revisioni` | responsabile, PMSenior | Inviata → Bozza con la revisione n+1, copia dell'ultima (stessi `_id` di gruppi e voci, totali ricalcolati da oggi); la precedente diventa `superata` |
+  | POST | `/api/offerte/:id/esito` | responsabile, PMSenior | `{stato: vinta|persa|ritirata, data, motivo, nota}`: vinta e persa solo da Inviata, persa con un motivo dei parametri; ritirata da ogni stato aperto; l'offerta chiusa non si modifica più |
+
+  Ogni cambio di stato controlla lo stato atteso (409 se nel frattempo è cambiato), incrementa la `versione` dell'offerta e va nello storico (`operazione` "stato: …", con revisione, prezzo e margine all'invio, nota o motivo). Le revisioni non in bozza mostrano i totali fotografati: un cambio di listino o di tariffe di costo non le tocca.
 
 ### Health — `/api/health`
 

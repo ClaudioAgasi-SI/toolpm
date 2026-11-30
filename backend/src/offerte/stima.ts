@@ -5,7 +5,7 @@
 import { BadRequestException } from '@nestjs/common';
 import mongoose from 'mongoose';
 import { sottoMargineMinimo, type TotaliStima } from './calcoli.js';
-import type { GruppoStimaDoc } from './offerta.schema.js';
+import type { Firma, GruppoStimaDoc } from './offerta.schema.js';
 
 export const MAX_GRUPPI = 50;
 export const MAX_VOCI_PER_GRUPPO = 100;
@@ -82,6 +82,9 @@ export interface RevisionePerVista {
   condizioni: string | null;
   dataRiferimento: Date | null;
   preparataDa: string | null;
+  approvazione?: Firma | null;
+  rifiuto?: Firma | null;
+  inviataIl?: Date | null;
   versione: number;
 }
 
@@ -104,6 +107,9 @@ export function vistaRevisione(rev: RevisionePerVista, totali: TotaliStima, vede
     condizioni: rev.condizioni ?? null,
     dataRiferimento: rev.dataRiferimento,
     preparataDa: rev.preparataDa ?? null,
+    approvazione: rev.approvazione ?? null,
+    rifiuto: rev.rifiuto ?? null,
+    inviataIl: rev.inviataIl ?? null,
     versione: rev.versione,
   };
   if (!vedeEuro) return { ...base, totali: totaliSenzaEuro(totali) };

@@ -56,7 +56,12 @@ import { OfferteApiService } from './offerte-api.service';
             <td>{{ nomeCliente(o.clienteId) }}</td>
             <td>{{ o.titolo }}</td>
             <td>{{ nomeTipo(o.tipo) }}</td>
-            <td><span class="pallino" [attr.data-tono]="toni[o.stato]">{{ nomiStato[o.stato] }}</span></td>
+            <td>
+              <span class="pallino" [attr.data-tono]="toni[o.stato]">{{ nomiStato[o.stato] }}</span>
+              @if (o.scaduta) {
+                <span class="pallino" data-tono="attenzione">Scaduta</span>
+              }
+            </td>
             <td>{{ dataBreve(o.scadenzaRisposta) }}</td>
             <td class="numero">{{ giorniTesto(o.giorniConContingenza) }}</td>
             <td class="numero">{{ 'prezzoCentesimi' in o ? euro(o.prezzoCentesimi) : '' }}</td>

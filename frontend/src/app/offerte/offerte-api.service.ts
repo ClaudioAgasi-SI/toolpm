@@ -1,10 +1,12 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
+  DatiEsito,
   DatiRevisione,
   DatiTestata,
   DatiVoceListino,
   DettaglioOfferta,
+  EsitoApprovazione,
   ListinoApplicabile,
   Offerta,
   OffertaInElenco,
@@ -64,5 +66,22 @@ export class OfferteApiService {
   }
   salvaRevisione(id: string, n: number, dati: DatiRevisione) {
     return this.http.put<Revisione>(`${this.base}/${id}/revisioni/${n}`, dati);
+  }
+
+  // Ciclo di vita (blocco F3): ogni azione risponde con il dettaglio aggiornato
+  inviaInApprovazione(id: string, n: number, versione: number) {
+    return this.http.post<DettaglioOfferta>(`${this.base}/${id}/revisioni/${n}/approvazione`, { versione });
+  }
+  esitoApprovazione(id: string, n: number, dati: EsitoApprovazione) {
+    return this.http.post<DettaglioOfferta>(`${this.base}/${id}/revisioni/${n}/esito-approvazione`, dati);
+  }
+  segnaInviata(id: string, data: string) {
+    return this.http.post<DettaglioOfferta>(`${this.base}/${id}/invio`, { data });
+  }
+  nuovaRevisione(id: string) {
+    return this.http.post<DettaglioOfferta>(`${this.base}/${id}/revisioni`, {});
+  }
+  esito(id: string, dati: DatiEsito) {
+    return this.http.post<DettaglioOfferta>(`${this.base}/${id}/esito`, dati);
   }
 }

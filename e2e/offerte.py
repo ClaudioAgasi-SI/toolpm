@@ -1,7 +1,10 @@
 """
-Prova nel browser delle Offerte (fase 5, blocco F2): nuova offerta con numero assegnato, stima dell'esempio
-"Portale ordini" dell'analisi inserita dalla pagina (stessi numeri al centesimo), prezzo a corpo, TL stimatore
-che stima i giorni senza vedere euro né in pagina né nelle risposte, PM non coinvolto che non vede l'offerta.
+Prova nel browser delle Offerte (fase 5).
+F2: nuova offerta con numero assegnato, stima dell'esempio "Portale ordini" dell'analisi inserita dalla pagina
+(stessi numeri al centesimo), prezzo a corpo, TL stimatore che stima i giorni senza vedere euro né in pagina né
+nelle risposte, PM non coinvolto che non vede l'offerta.
+F3: ciclo di vita dalla barra di stato: invio in approvazione, rifiuto con motivo, approvazione del PMSenior,
+invio al cliente, nuova revisione con confronto, esito "persa" con motivo.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs E POI backend/scripts/e2e-offerte.mjs, backend e
 frontend avviati (e2e/README.md).
@@ -60,6 +63,13 @@ def controlla_risposte(risposte):
 
 def salvato(p):
     expect(p.locator('.salvataggio')).to_have_text('Salvato', timeout=10_000)
+
+
+def azione(p, nome):
+    """Pulsante della barra di stato e conferma del suo modulo."""
+    p.locator('.barra-stato .azioni').get_by_role('button', name=nome, exact=True).click()
+    p.locator('.barra-stato form').get_by_role('button', name=re.compile('^Conferma')).click()
+    expect(p.locator('.barra-stato form')).to_have_count(0)
 
 
 def riquadro(p, voce):
@@ -152,6 +162,71 @@ with sync_playwright() as pw:
     entra(p, 'sara')
     p.goto(url_offerta)
     expect(riquadro(p, 'Costo stimato')).to_have_text('19.360,00 €')
+
+    passo('F3 commerciale: invia in approvazione; la stima non si modifica più')
+    entra(p, 'cora')
+    p.goto(url_offerta)
+    azione(p, 'Invia in approvazione')
+    expect(p.locator('.barra-stato')).to_contain_text('In approvazione')
+    expect(p.locator('.barra-stato')).to_contain_text('preparata da cora@prova.it')
+    expect(p.locator('.barra-stato')).to_contain_text("In attesa dell'approvazione di un PMSenior")
+    expect(p.locator('.barra-stato .azioni button')).to_have_text(['Ritira'])
+    expect(p.locator('input[name=contingenza]')).to_be_disabled()
+
+    passo('F3 PMSenior: respinge con il motivo; torna in bozza con il motivo in vista')
+    entra(p, 'sara')
+    p.goto(url_offerta)
+    expect(p.locator('.barra-stato .azioni button')).to_have_text(['Approva', 'Respingi', 'Ritira'])
+    p.get_by_role('button', name='Respingi', exact=True).click()
+    p.fill('textarea[name=motivo]', 'Rivedere i giorni di collaudo')
+    p.get_by_role('button', name='Conferma: respingi').click()
+    expect(p.locator('.barra-stato .respinta')).to_contain_text('Rivedere i giorni di collaudo')
+
+    passo('F3 commerciale: reinvia; PMSenior approva; commerciale segna inviata al cliente')
+    entra(p, 'cora')
+    p.goto(url_offerta)
+    azione(p, 'Invia in approvazione')
+    entra(p, 'sara')
+    p.goto(url_offerta)
+    azione(p, 'Approva')
+    expect(p.locator('.barra-stato')).to_contain_text('approvata da sara@prova.it')
+    entra(p, 'cora')
+    p.goto(url_offerta)
+    azione(p, 'Segna inviata al cliente')
+    expect(p.locator('.barra-stato .pallino').first).to_have_text('Inviata')
+    expect(p.locator('.barra-stato')).to_contain_text('valida fino al')
+    expect(p.locator('.barra-stato .azioni button')).to_have_text(['Nuova revisione', 'Vinta', 'Persa', 'Ritira'])
+
+    passo('F3 commerciale: nuova revisione, collaudo a 12 gg, confronto con la revisione 1')
+    azione(p, 'Nuova revisione')
+    expect(p.locator('.sottotitolo')).to_contain_text('revisione 2')
+    p.locator('.gruppo').nth(2).locator('table.voci tbody tr').first.locator('input[type=number]').fill('12')
+    salvato(p)
+    p.get_by_role('button', name='Revisioni (2)').click()
+    confronto = p.locator('table.confronto')
+    riga = lambda nome: confronto.locator('tbody tr').filter(has=p.locator('td', has_text=re.compile(f'^{nome}$')))
+    expect(riga('Collaudo')).to_contain_text('+2,2')
+    expect(riga('Giorni con contingenza')).to_contain_text('+2,2')
+    expect(confronto.locator('tr.cambiata', has_text='Analisi')).to_have_count(0)
+    p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-revisioni.png', full_page=True)
+
+    passo('F3: revisione 2 approvata e inviata, poi persa per prezzo')
+    p.get_by_role('button', name='Stima').click()
+    azione(p, 'Invia in approvazione')
+    entra(p, 'sara')
+    p.goto(url_offerta)
+    azione(p, 'Approva')
+    entra(p, 'cora')
+    p.goto(url_offerta)
+    azione(p, 'Segna inviata al cliente')
+    p.get_by_role('button', name='Persa', exact=True).click()
+    p.select_option('select[name=motivo]', 'Prezzo')
+    p.fill('textarea[name=nota]', 'Concorrente più basso')
+    p.get_by_role('button', name='Conferma: persa').click()
+    expect(p.locator('.barra-stato .pallino').first).to_have_text('Persa')
+    expect(p.locator('.barra-stato')).to_contain_text('Prezzo · Concorrente più basso')
+    expect(p.locator('.barra-stato .azioni')).to_have_count(0)
+    p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-persa.png', full_page=True)
 
     browser.close()
     print('Prova delle Offerte superata.')

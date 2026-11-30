@@ -105,6 +105,11 @@ export interface Offerta {
   validitaGiorni: number | null;
   inviataIl: string | null;
   revisioneCorrente: number;
+  esito: { stato: 'vinta' | 'persa' | 'ritirata'; data: string; motivo: string | null; nota: string | null; da: string | null } | null;
+  /** Ultimo giorno di validità dopo l'invio (F3). */
+  fineValidita: string | null;
+  /** Inviata e oltre la validità senza esito. */
+  scaduta: boolean;
   versione: number;
   creatoIl: string | null;
 }
@@ -177,14 +182,36 @@ export interface TotaliStima {
   ruoliSenzaVendita?: string[];
 }
 
+export type StatoRevisione = 'bozza' | 'inApprovazione' | 'approvata' | 'respinta' | 'inviata' | 'superata';
+export const NOMI_STATO_REVISIONE: Record<StatoRevisione, string> = {
+  bozza: 'Bozza',
+  inApprovazione: 'In approvazione',
+  approvata: 'Approvata',
+  respinta: 'Respinta',
+  inviata: 'Inviata',
+  superata: 'Superata',
+};
+
+export interface Firma {
+  da: string;
+  il: string;
+  nota?: string | null;
+  motivo?: string | null;
+}
+
 export interface Revisione {
   _id: string;
   offertaId: string;
   numero: number;
-  stato: string;
+  stato: StatoRevisione;
   gruppi: GruppoStima[];
   contingenzaPercento: number;
   condizioni: string | null;
+  dataRiferimento: string | null;
+  preparataDa: string | null;
+  approvazione: Firma | null;
+  rifiuto: Firma | null;
+  inviataIl: string | null;
   versione: number;
   totali: TotaliStima;
   // Solo per chi vede gli euro:
@@ -210,12 +237,45 @@ export interface PermessiOfferta {
   cambiaResponsabile: boolean;
 }
 
+export type Azione = 'inviaInApprovazione' | 'approva' | 'respingi' | 'segnaInviata' | 'nuovaRevisione' | 'vinta' | 'persa' | 'ritira';
+
+export interface RevisioneInElenco {
+  numero: number;
+  stato: StatoRevisione;
+  inviataIl: string | null;
+  giorniConContingenza: number;
+  prezzoCentesimi?: number | null;
+  marginePercento?: number | null;
+}
+
 export interface DettaglioOfferta {
   offerta: Offerta;
   revisione: Revisione | null;
-  revisioni: { numero: number; stato: string }[];
+  revisioni: RevisioneInElenco[];
   permessi: PermessiOfferta;
+  /** Azioni del ciclo di vita possibili ora per chi legge (F3). */
+  azioni: Azione[];
+  /** Perché manca un'azione attesa (es. l'autore che non può approvare). */
+  notaAzioni: string | null;
+  motiviPerdita: string[];
 }
+
+export interface EsitoApprovazione {
+  decisione: 'approva' | 'respingi';
+  versione: number;
+  nota?: string | null;
+  motivo?: string;
+}
+
+export interface DatiEsito {
+  stato: 'vinta' | 'persa' | 'ritirata';
+  data?: string;
+  motivo?: string;
+  nota?: string | null;
+}
+
+/** "30/11/2026" da una data ISO; vuoto se manca. */
+export const dataIt = (d: string | null | undefined) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 
 /** Importi ("18.867,20 €") e giorni ("13,2") con il punto delle migliaia: gli stessi formati dei report. */
 export { euro, gg as giorniTesto } from '../consuntivazione/report-testi';

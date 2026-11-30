@@ -3,19 +3,21 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ComuniApiService } from '../comuni/comuni-api.service';
 import type { VoceAnagrafica } from '../comuni/modelli';
 import { messaggioErrore } from '../core/errori';
-import { type DatiTestata, type DettaglioOfferta, giorniTesto, NOMI_STATO, nomePersona, nomeTipo, type Persona, type Revisione, TONO_STATO } from './modelli';
+import { type DatiTestata, type DettaglioOfferta, giorniTesto, nomePersona, nomeTipo, type Persona, type Revisione } from './modelli';
 import { OfferteApiService } from './offerte-api.service';
+import { BarraStato } from './barra-stato';
+import { RevisioniOfferta } from './revisioni-offerta';
 import { StimaOfferta } from './stima-offerta';
 import { TestataOfferta } from './testata-offerta';
 
 /**
  * Pagina di un'offerta (fase 5, blocco F2), sotto /offerte/:id: intestazione con numero, stato e revisione;
- * linguette Stima (revisione corrente) e Dati dell'offerta (testata). Barra di stato con le azioni del ciclo
- * di vita e storico delle revisioni arrivano con F3.
+ * barra di stato con le sole azioni possibili del ciclo di vita (F3); linguette Stima (revisione corrente),
+ * Revisioni (storico e confronto, F3) e Dati dell'offerta (testata).
  */
 @Component({
   selector: 'app-offerta',
-  imports: [RouterLink, StimaOfferta, TestataOfferta],
+  imports: [RouterLink, BarraStato, RevisioniOfferta, StimaOfferta, TestataOfferta],
   template: `
     <p class="briciole"><a routerLink="/offerte">Offerte e preventivi</a> › <a routerLink="/offerte/elenco">Offerte</a> ›</p>
     @if (errore()) {
@@ -32,14 +34,21 @@ import { TestataOfferta } from './testata-offerta';
             }
           </p>
         </div>
-        <span class="pallino" [attr.data-tono]="toni[d.offerta.stato]">{{ nomiStato[d.offerta.stato] }}</span>
       </header>
+      <app-barra-stato
+        [dettaglio]="d"
+        [persone]="persone()"
+        [versioneStima]="versioneStima()"
+        [stimaSalvata]="stimaPulita()"
+        (aggiornato)="aggiornato($event)"
+      />
       @if (!d.permessi.vedeEuro) {
         <p class="nota">Sei tra gli stimatori: stimi i giorni di gruppi e voci; costi, prezzi e margini non sono visibili.</p>
       }
 
       <nav class="linguette">
         <button type="button" [class.attiva]="linguetta() === 'stima'" (click)="linguetta.set('stima')">Stima</button>
+        <button type="button" [class.attiva]="linguetta() === 'revisioni'" (click)="apriRevisioni()">Revisioni ({{ d.revisioni.length }})</button>
         <button type="button" [class.attiva]="linguetta() === 'dati'" (click)="linguetta.set('dati')">Dati dell'offerta</button>
       </nav>
 
@@ -52,9 +61,12 @@ import { TestataOfferta } from './testata-offerta';
             [permessi]="d.permessi"
             [tipo]="d.offerta.tipo"
             (salvata)="salvata($event)"
+            (pulita)="stimaPulita.set($event)"
             (ricarica)="carica()"
           />
         }
+      } @else if (linguetta() === 'revisioni') {
+        <app-revisioni-offerta [dettaglio]="d" [ruoli]="ruoli()" />
       } @else {
         @if (messaggioTestata()) {
           <p class="nota">{{ messaggioTestata() }}</p>
@@ -92,8 +104,6 @@ export class OffertaPagina {
   protected readonly nomeTipo = nomeTipo;
   protected readonly nomePersona = nomePersona;
   protected readonly giorniTesto = giorniTesto;
-  protected readonly nomiStato = NOMI_STATO;
-  protected readonly toni = TONO_STATO;
 
   protected readonly dettaglio = signal<DettaglioOfferta | null>(null);
   protected readonly ultimaSalvata = signal<Revisione | null>(null);
@@ -101,11 +111,13 @@ export class OffertaPagina {
   protected readonly centri = signal<VoceAnagrafica[]>([]);
   protected readonly ruoli = signal<VoceAnagrafica[]>([]);
   protected readonly persone = signal<Persona[]>([]);
-  protected readonly linguetta = signal<'stima' | 'dati'>('stima');
+  protected readonly linguetta = signal<'stima' | 'revisioni' | 'dati'>('stima');
+  protected readonly stimaPulita = signal(true);
   protected readonly errore = signal('');
   protected readonly messaggioTestata = signal('');
   protected readonly inCorso = signal(false);
 
+  protected readonly versioneStima = computed(() => this.ultimaSalvata()?.versione ?? this.dettaglio()?.revisione?.versione ?? 0);
   protected readonly giorni = computed(() => (this.ultimaSalvata() ?? this.dettaglio()?.revisione)?.totali.giorniConContingenza ?? 0);
 
   private readonly id = this.route.snapshot.paramMap.get('id')!;
@@ -139,6 +151,19 @@ export class OffertaPagina {
 
   protected salvata(r: Revisione) {
     this.ultimaSalvata.set(r);
+  }
+
+  /** Le revisioni si rileggono all'apertura: i numeri della corrente cambiano a ogni salvataggio della stima. */
+  protected apriRevisioni() {
+    this.linguetta.set('revisioni');
+    this.carica();
+  }
+
+  /** Dopo un'azione del ciclo di vita: il backend risponde con il dettaglio aggiornato. */
+  protected aggiornato(d: DettaglioOfferta) {
+    this.ultimaSalvata.set(null);
+    this.stimaPulita.set(true);
+    this.dettaglio.set(d);
   }
 
   protected salvaTestata(dati: DatiTestata) {

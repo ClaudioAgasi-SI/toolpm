@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
-import { ApiBody, ApiConflictResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiForbiddenResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Permesso, type UtenteAutenticato, UtenteRichiesta } from '../auth/decoratori.js';
 import { OfferteService } from './offerte.service.js';
 
@@ -87,5 +87,60 @@ export class OfferteController {
   @ApiConflictResponse({ description: 'Versione superata o revisione non più in bozza' })
   salvaRevisione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('n') n: string, @Body() body: unknown) {
     return this.service.salvaRevisione(u, id, n, body);
+  }
+
+  // ---- Ciclo di vita (F3): ogni azione risponde con il dettaglio aggiornato (come GET /:id) ----
+
+  @Post(':id/revisioni/:n/approvazione')
+  @HttpCode(200)
+  @Permesso('vedereOfferte')
+  @ApiOperation({
+    summary: 'Invia in approvazione la revisione corrente in bozza (responsabile o PMSenior)',
+    description: 'Controlla stima non vuota, tariffe di costo (e di vendita a consuntivo o a pacchetto) e prezzo (a corpo: quello deciso); 400 con l\'elenco dei problemi. Fotografa tariffe e totali alla data di oggi.',
+  })
+  @ApiBody({ schema: { example: { versione: 7 } } })
+  @ApiBadRequestResponse({ description: 'Controlli non superati: { message, problemi: [...] }' })
+  @ApiConflictResponse({ description: 'Stima cambiata nel frattempo o stato non più valido' })
+  inviaInApprovazione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('n') n: string, @Body() body: unknown) {
+    return this.service.inviaInApprovazione(u, id, n, body);
+  }
+
+  @Post(':id/revisioni/:n/esito-approvazione')
+  @HttpCode(200)
+  @Permesso('vedereOfferte')
+  @ApiOperation({
+    summary: 'Approva (nota obbligatoria sotto il margine minimo) o respinge con motivo la revisione in approvazione',
+    description: 'Solo un PMSenior che non ha preparato la revisione (403 all\'autore). Respinta, la revisione torna in bozza.',
+  })
+  @ApiBody({ schema: { example: { decisione: 'approva', versione: 8, nota: 'Margine basso accettato: cliente strategico' } } })
+  @ApiForbiddenResponse({ description: 'Non PMSenior, o autore della revisione' })
+  esitoApprovazione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('n') n: string, @Body() body: unknown) {
+    return this.service.esitoApprovazione(u, id, n, body);
+  }
+
+  @Post(':id/invio')
+  @HttpCode(200)
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Segna inviata al cliente la revisione approvata (data d\'invio, oggi se manca): la revisione è congelata e parte la validità' })
+  @ApiBody({ schema: { example: { data: '2026-12-01' } } })
+  segnaInviata(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.segnaInviata(u, id, body);
+  }
+
+  @Post(':id/revisioni')
+  @HttpCode(200)
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Nuova revisione in bozza, copia dell\'ultima inviata; la precedente diventa superata' })
+  nuovaRevisione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string) {
+    return this.service.nuovaRevisione(u, id);
+  }
+
+  @Post(':id/esito')
+  @HttpCode(200)
+  @Permesso('vedereOfferte')
+  @ApiOperation({ summary: 'Esito: vinta o persa (motivo dai parametri) dopo l\'invio, oppure ritirata da ogni stato aperto (responsabile o PMSenior)' })
+  @ApiBody({ schema: { example: { stato: 'persa', motivo: 'Prezzo', nota: 'Concorrente più basso del 15%', data: '2026-12-10' } } })
+  esito(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.esito(u, id, body);
   }
 }

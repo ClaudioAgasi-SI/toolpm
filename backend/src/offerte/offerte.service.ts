@@ -16,9 +16,10 @@ import {
   vedeEuroOfferta,
   vedeOfferta,
 } from '../permessi/regole.js';
-import { calcolaStima, chiaveContatore, numeroOfferta, type TotaliStima } from './calcoli.js';
+import { calcolaStima, chiaveContatore, numeroOfferta, sottoMargineMinimo, type TotaliStima } from './calcoli.js';
+import { type Azione, azioniPossibili, controlliInvio, fineValidita, fotografiaTariffe, leggiEsito, notaApprovazione, scaduta } from './ciclo.js';
 import { ListinoService } from './listino/listino.service.js';
-import { Offerta, RevisioneOfferta, TIPI_OFFERTA } from './offerta.schema.js';
+import { Offerta, RevisioneOfferta, type StatoOfferta as StatoOffertaTipo, TIPI_OFFERTA } from './offerta.schema.js';
 import { gruppiPerCalcolo, leggiGruppi, ruoliDeiGruppi, vistaRevisione } from './stima.js';
 
 type OffertaDoc = Offerta & { _id: mongoose.Types.ObjectId; creatoIl?: Date; creatoDa?: string; modificatoIl?: Date };
@@ -139,13 +140,23 @@ export class OfferteService {
     const o = await this.trovaVisibile(s, id);
     const [corrente, elenco] = await Promise.all([
       this.revisioni.findOne({ offertaId: o._id, numero: o.revisioneCorrente }).lean<RevisioneDoc>().exec(),
-      this.revisioni.find({ offertaId: o._id }, { numero: 1, stato: 1 }).sort({ numero: 1 }).lean().exec(),
+      this.revisioni.find({ offertaId: o._id }, { numero: 1, stato: 1, inviataIl: 1, totali: 1 }).sort({ numero: 1 }).lean<RevisioneDoc[]>().exec(),
     ]);
+    const euro = vedeEuroOfferta(s, o);
     return {
       offerta: vistaOfferta(o),
       revisione: corrente ? await this.vista(s, o, corrente) : null,
-      revisioni: elenco.map((r) => ({ numero: r.numero, stato: r.stato })),
-      permessi: { modifica: modificaOfferta(s, o), stima: stimaOfferta(s, o), vedeEuro: vedeEuroOfferta(s, o), cambiaResponsabile: ePMSenior(s) },
+      revisioni: elenco.map((r) => ({
+        numero: r.numero,
+        stato: r.stato,
+        inviataIl: r.inviataIl ?? null,
+        giorniConContingenza: r.totali?.giorniConContingenza ?? 0,
+        ...(euro ? { prezzoCentesimi: r.totali?.prezzoCentesimi ?? null, marginePercento: r.totali?.marginePercento ?? null } : {}),
+      })),
+      permessi: { modifica: modificaOfferta(s, o), stima: stimaOfferta(s, o), vedeEuro: euro, cambiaResponsabile: ePMSenior(s) },
+      azioni: azioniPossibili(s, o, corrente),
+      notaAzioni: notaApprovazione(s, o, corrente),
+      motiviPerdita: (await this.parametroOfferte()).motiviPerdita,
     };
   }
 
@@ -228,7 +239,151 @@ export class OfferteService {
     });
   }
 
+  // ---- Ciclo di vita (F3) ----
+
+  /**
+   * Bozza → In approvazione (responsabile o PMSenior): controlli (stima, tariffe, prezzo), poi fotografia di
+   * tariffe e totali alla data di oggi e firma di chi l'ha preparata. `versione` = quella della stima che si vede.
+   */
+  async inviaInApprovazione(s: Soggetto, id: string, n: string, body: unknown) {
+    const o = await this.trovaVisibile(s, id);
+    const rev = await this.revisioneDaGuidare(s, o, n, 'inviaInApprovazione');
+    const versione = numero(corpo(body).versione, 'versione', { intero: true, obbligatorio: true })!;
+    const { totali, tariffe, data: oggi } = await this.calcolaConTariffe(o, rev);
+    const nomi = new Map((await this.ruoli.find({ _id: { $in: ruoliDeiGruppi(rev.gruppi) } }, { codice: 1 }).lean().exec()).map((r) => [String(r._id), r.codice]));
+    const problemi = controlliInvio(o.tipo, totali, rev.prezzoACorpoCentesimi, (r) => nomi.get(r) ?? r);
+    if (problemi.length) throw new BadRequestException({ message: problemi.join(' '), problemi });
+    await this.connection.transaction(async (session) => {
+      const fatta = await this.revisioni
+        .updateOne(
+          { _id: rev._id, stato: 'bozza', versione },
+          { $set: { stato: 'inApprovazione', totali, tariffe: fotografiaTariffe(totali, tariffe), dataRiferimento: oggi, preparataDa: s.id, rifiuto: null, approvazione: null }, $inc: { versione: 1 } },
+          { session },
+        )
+        .exec();
+      if (!fatta.modifiedCount) throw conflitto();
+      await this.passaggio(o, 'bozza', 'inApprovazione', {}, session, { revisione: rev.numero, prezzoCentesimi: totali.prezzoCentesimi, marginePercento: totali.marginePercento });
+    });
+    return this.dettaglio(s, id);
+  }
+
+  /**
+   * In approvazione → Approvata (nota obbligatoria sotto il margine minimo) oppure → Bozza con il motivo del
+   * rifiuto (le tariffe si ricalcolano di nuovo da oggi). Solo un PMSenior che non ha preparato la revisione.
+   */
+  async esitoApprovazione(s: Soggetto, id: string, n: string, body: unknown) {
+    const o = await this.trovaVisibile(s, id);
+    const c = corpo(body);
+    const approva = c.decisione === 'approva';
+    if (!approva && c.decisione !== 'respingi') throw new BadRequestException('decisione: approva o respingi');
+    const rev = await this.revisioneDaGuidare(s, o, n, approva ? 'approva' : 'respingi');
+    const versione = numero(c.versione, 'versione', { intero: true, obbligatorio: true })!;
+    const firma = { da: s.id, il: new Date() };
+    let $set: Record<string, unknown>;
+    if (approva) {
+      const nota = testo(c.nota, 'nota', { max: 2000 }) ?? null;
+      const param = await this.parametroOfferte();
+      if (rev.totali && sottoMargineMinimo(rev.totali, param.margineMinimoPercento) && !nota) {
+        throw new BadRequestException(`nota: obbligatoria, il margine (${rev.totali.marginePercento}%) è sotto il minimo del ${param.margineMinimoPercento}%`);
+      }
+      $set = { stato: 'approvata', approvazione: { ...firma, nota } };
+    } else {
+      const motivo = testo(c.motivo, 'motivo', { obbligatorio: true, max: 2000 })!;
+      $set = { stato: 'bozza', rifiuto: { ...firma, motivo }, tariffe: null, dataRiferimento: null, preparataDa: null };
+    }
+    await this.connection.transaction(async (session) => {
+      const fatta = await this.revisioni.updateOne({ _id: rev._id, stato: 'inApprovazione', versione }, { $set, $inc: { versione: 1 } }, { session }).exec();
+      if (!fatta.modifiedCount) throw conflitto();
+      await this.passaggio(o, 'inApprovazione', approva ? 'approvata' : 'bozza', {}, session, {
+        revisione: rev.numero,
+        ...(approva ? { nota: ($set.approvazione as { nota: string | null }).nota } : { motivo: ($set.rifiuto as { motivo: string }).motivo }),
+      });
+    });
+    return this.dettaglio(s, id);
+  }
+
+  /** Approvata → Inviata al cliente con la data d'invio (oggi se manca): da qui parte la validità e la revisione è congelata. */
+  async segnaInviata(s: Soggetto, id: string, body: unknown) {
+    const o = await this.trovaVisibile(s, id);
+    const rev = await this.revisioneDaGuidare(s, o, String(o.revisioneCorrente), 'segnaInviata');
+    const il = data(corpo(body).data, 'data') ?? oggiUtc();
+    if (il.getTime() > oggiUtc().getTime()) throw new BadRequestException('data: non può essere nel futuro');
+    await this.connection.transaction(async (session) => {
+      const fatta = await this.revisioni.updateOne({ _id: rev._id, stato: 'approvata' }, { $set: { stato: 'inviata', inviataIl: il }, $inc: { versione: 1 } }, { session }).exec();
+      if (!fatta.modifiedCount) throw conflitto();
+      await this.passaggio(o, 'approvata', 'inviata', { inviataIl: il }, session, { revisione: rev.numero, inviataIl: il.toISOString().slice(0, 10) });
+    });
+    return this.dettaglio(s, id);
+  }
+
+  /** Inviata → Bozza con una nuova revisione, copia dell'ultima (stessi id di gruppi e voci); la precedente diventa superata. */
+  async nuovaRevisione(s: Soggetto, id: string) {
+    const o = await this.trovaVisibile(s, id);
+    const rev = await this.revisioneDaGuidare(s, o, String(o.revisioneCorrente), 'nuovaRevisione');
+    const copia = {
+      offertaId: o._id,
+      numero: rev.numero + 1,
+      stato: 'bozza' as const,
+      gruppi: rev.gruppi,
+      contingenzaPercento: rev.contingenzaPercento,
+      scontoPercento: rev.scontoPercento,
+      prezzoACorpoCentesimi: rev.prezzoACorpoCentesimi ?? null,
+      condizioni: rev.condizioni ?? null,
+      versione: 1,
+    };
+    const totali = await this.calcolaTotali(o, copia as RevisioneDoc);
+    await this.connection.transaction(async (session) => {
+      const fatta = await this.revisioni.updateOne({ _id: rev._id, stato: 'inviata' }, { $set: { stato: 'superata' } }, { session }).exec();
+      if (!fatta.modifiedCount) throw conflitto();
+      await this.revisioni.create([{ ...copia, totali }], { session });
+      await this.passaggio(o, 'inviata', 'bozza', { revisioneCorrente: copia.numero, inviataIl: null }, session, { revisione: copia.numero, copiaDi: rev.numero });
+    });
+    return this.dettaglio(s, id);
+  }
+
+  /** Esito: vinta o persa (con motivo) dopo l'invio, oppure ritirata da ogni stato aperto. Responsabile e PMSenior. */
+  async esito(s: Soggetto, id: string, body: unknown) {
+    const o = await this.trovaVisibile(s, id);
+    if (!modificaOfferta(s, o)) throw new ForbiddenException('L\'esito lo segnano il responsabile e i PMSenior');
+    const c = corpo(body);
+    const param = await this.parametroOfferte();
+    const e = leggiEsito(c, o.stato, param.motiviPerdita);
+    const il = data(c.data, 'data') ?? oggiUtc();
+    await this.connection.transaction(async (session) => {
+      await this.passaggio(o, o.stato, e.stato, { esito: { ...e, data: il, da: s.id } }, session, { motivo: e.motivo, nota: e.nota, data: il.toISOString().slice(0, 10) });
+    });
+    return this.dettaglio(s, id);
+  }
+
   // ---- Parte interna ----
+
+  /** Revisione corrente se l'azione è tra quelle possibili per il soggetto; altrimenti 403 o 409 spiegati. */
+  private async revisioneDaGuidare(s: Soggetto, o: OffertaDoc, n: string, azione: Azione) {
+    const rev = await this.trovaRevisione(o, n);
+    if (rev.numero !== o.revisioneCorrente) throw new ConflictException(`La revisione ${rev.numero} non è più la corrente`);
+    if (azioniPossibili(s, o, rev).includes(azione)) return rev;
+    if (azione === 'approva' || azione === 'respingi') {
+      if (o.stato === 'inApprovazione' && ePMSenior(s) && rev.preparataDa === s.id) throw new ForbiddenException('Hai preparato tu questa revisione: la approva o la respinge un altro PMSenior');
+      if (!ePMSenior(s)) throw new ForbiddenException('Approva o respinge un PMSenior');
+    } else if (!modificaOfferta(s, o)) {
+      throw new ForbiddenException('Questa azione la fanno il responsabile e i PMSenior');
+    }
+    throw new ConflictException(`L'offerta è ${o.stato} (revisione ${rev.stato}): questa azione ora non si può fare`);
+  }
+
+  /** Cambio di stato dell'offerta (409 se nel frattempo è cambiato), con la voce nello storico. */
+  private async passaggio(
+    o: OffertaDoc,
+    da: StatoOffertaTipo,
+    a: StatoOffertaTipo,
+    altri: Record<string, unknown>,
+    session: mongoose.ClientSession,
+    dettagli: Record<string, unknown>,
+  ) {
+    const fatta = await this.offerte.updateOne({ _id: o._id, stato: da }, { $set: { stato: a, ...altri }, $inc: { versione: 1 } }, { session }).exec();
+    if (!fatta.modifiedCount) throw conflitto();
+    await this.audit.registra({ collezione: 'offerte', documentoId: o._id, operazione: `stato: ${a}`, prima: { stato: da }, dopo: { stato: a, ...dettagli } }, session);
+  }
 
   private async vista(s: Soggetto, o: OffertaDoc, rev: RevisioneDoc) {
     const totali = rev.stato === 'bozza' ? await this.calcolaTotali(o, rev) : rev.totali!;
@@ -243,12 +398,17 @@ export class OfferteService {
 
   /** Totali della revisione con le tariffe valide oggi per il cliente dell'offerta. */
   private async calcolaTotali(o: OffertaDoc, rev: RevisioneDoc): Promise<TotaliStima> {
-    const oggi = new Date(new Date().toISOString().slice(0, 10));
+    return (await this.calcolaConTariffe(o, rev)).totali;
+  }
+
+  /** Totali e tariffe usate (con la provenienza della vendita), alla data di oggi. */
+  private async calcolaConTariffe(o: OffertaDoc, rev: RevisioneDoc) {
+    const oggi = oggiUtc();
     const [tariffe, oreGiorno] = await Promise.all([
       this.listino.tariffePerStima(ruoliDeiGruppi(rev.gruppi), o.clienteId, oggi),
       this.parametri.leggi<number>('oreGiorno', 8),
     ]);
-    return calcolaStima({
+    const totali = calcolaStima({
       tipo: o.tipo,
       gruppi: gruppiPerCalcolo(rev.gruppi),
       contingenzaPercento: rev.contingenzaPercento,
@@ -257,6 +417,7 @@ export class OfferteService {
       oreGiorno,
       tariffe,
     });
+    return { totali, tariffe, data: oggi };
   }
 
   /** Campi della testata presenti nel corpo, controllati. */
@@ -343,6 +504,8 @@ function vistaOfferta(o: OffertaDoc) {
     revisioneCorrente: o.revisioneCorrente,
     esito: o.esito ?? null,
     progettoId: o.progettoId ? String(o.progettoId) : null,
+    fineValidita: fineValidita(o),
+    scaduta: scaduta(o, oggiUtc()),
     versione: o.versione,
     creatoIl: o.creatoIl ?? null,
     creatoDa: o.creatoDa ?? null,
@@ -364,6 +527,11 @@ function riassunto(r: RevisioneDoc) {
 
 function soggettoDi(u: { _id: unknown; abilitazione?: Soggetto['abilitazione']; ruoli?: Soggetto['ruoli'] }): Soggetto {
   return { id: String(u._id), abilitazione: u.abilitazione ?? null, ruoli: u.ruoli ?? [] };
+}
+
+/** Mezzanotte UTC di oggi: le date di ToolPM sono giorni senza ora. */
+function oggiUtc() {
+  return new Date(new Date().toISOString().slice(0, 10));
 }
 
 function conflitto() {
