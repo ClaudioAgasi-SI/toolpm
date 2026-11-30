@@ -105,8 +105,8 @@ Ogni blocco finisce con test verdi, documentazione aggiornata (GitHub e document
 
 ## Criteri di completamento
 
-- [ ] Un commerciale o un PM crea un'offerta con numero progressivo dell'anno, senza numeri doppi anche con due creazioni contemporanee.
-- [ ] La stima dell'esempio "Portale ordini" dà al centesimo costo, prezzo da listino, prezzo scontato e margine dell'analisi.
+- [x] Un commerciale o un PM crea un'offerta con numero progressivo dell'anno, senza numeri doppi anche con due creazioni contemporanee.
+- [x] La stima dell'esempio "Portale ordini" dà al centesimo costo, prezzo da listino, prezzo scontato e margine dell'analisi.
 - [ ] Un ruolo senza tariffa di costo o di vendita è segnalato e blocca l'invio in approvazione.
 - [ ] I TL stimatori e chi non è responsabile non vedono costi, prezzi né margini in nessuna pagina, risposta o file.
 - [ ] Nessuna offerta arriva a Inviata senza l'approvazione di un PMSenior diverso dall'autore; sotto il margine minimo l'approvazione ha una nota.
