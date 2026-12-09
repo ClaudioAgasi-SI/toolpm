@@ -1,0 +1,193 @@
+# ToolPM — Analisi della Fatturazione e SAL
+
+09/12/2026 · proposta da confermare. Documento su Claude: <https://claude.ai/artifact/Da5e91h397VZkfDqEeFuD3> (questa è la copia nel repository).
+
+## Scopo e perimetro
+
+La sezione **Fatturazione e SAL** dice per ogni progetto **quanto si fatturerà e quando**, quanto ricavo è già **maturato** con il lavoro svolto e quale **SAL** presentare al cliente. ToolPM non emette fatture: le fatture si fanno nel gestionale e qui si segna soltanto che una rata è stata fatturata. Le decisioni aperte sono in fondo.
+
+Si usa così:
+
+- **Piano di fatturazione del progetto.** Il PM (o il commerciale) descrive come si fattura il progetto: rate a milestone o SAL, consuntivo mensile, pacchetto di giornate, canone periodico. Se il progetto nasce da un'offerta vinta, il piano parte già compilato dall'offerta.
+- **Ricavo maturato (SAL interno).** A fine mese ToolPM calcola per ogni progetto il ricavo maturato con il lavoro svolto, dalle ore approvate e dall'avanzamento, e lo confronta con quanto già fatturato: ne escono le **fatture da emettere** e i **ricavi anticipati**.
+- **SAL per il cliente.** Il PM prepara il SAL con l'avanzamento delle parti del lavoro e l'importo maturato, lo scarica in Word, lo invia e ne registra l'approvazione del cliente, che sblocca la rata collegata.
+- **Da fatturare.** Il controller vede ogni mese le rate pronte per la fattura, le fattura nel gestionale e le segna come fatturate con data e numero.
+- **Previsione.** Fatturato previsto mese per mese nei prossimi 12 mesi, per progetto, cliente e centro di costo, accanto al fatturato registrato.
+
+**Dentro:** piani di fatturazione nei quattro modi, rate con il loro stato, SAL interno mensile e SAL verso il cliente, pacchetti di giornate con consumo e residuo, canoni, previsione e confronto con il fatturato, esportazioni.
+
+**Fuori:** emissione della fattura, numerazione fiscale, IVA, fattura elettronica e invio allo SdI, incassi, scadenze di pagamento e solleciti, contabilità e scritture di rettifica (ratei e risconti si mostrano come numeri, non si registrano).
+
+## Glossario
+
+| Termine | Significato |
+| --- | --- |
+| Piano di fatturazione | Come si fattura un progetto: uno o più **accordi** (per esempio uno a milestone per lo sviluppo e un canone per l'assistenza), con valore, tariffe e rate |
+| Accordo | Una modalità di fatturazione dentro il piano: **a milestone**, **a consuntivo**, **pacchetto di giornate**, **canone** |
+| Rata | Un importo da fatturare con data prevista e condizione (una data, una consegna, un SAL approvato) |
+| Milestone | Consegna o traguardo concordato che fa maturare una rata (es. "collaudo superato") |
+| SAL interno | Calcolo mensile del ricavo maturato da ogni progetto con il lavoro svolto |
+| SAL per il cliente | Documento con avanzamento e importo maturato, che il cliente approva per autorizzare la fattura |
+| Ricavo maturato | Valore del lavoro svolto fino a una data, secondo le regole dell'accordo |
+| Fatture da emettere | Ricavo maturato non ancora fatturato (maturato − fatturato, se positivo) |
+| Ricavo anticipato | Fatturato oltre il maturato (fatturato − maturato, se positivo), per esempio un canone fatturato in anticipo |
+| Fatturato | Rate segnate come fatturate nel gestionale, con data e numero della fattura |
+| Pacchetto di giornate | Giornate acquistate in anticipo, consumate con le ore approvate; ha un residuo |
+| Canone | Importo fisso per periodo (mese, trimestre, anno), fatturato in anticipo o a fine periodo |
+
+## Modalità di fatturazione
+
+Ogni accordo ha una delle quattro modalità; un progetto può averne più di una.
+
+| Modalità | Valore | Ricavo maturato | Rate |
+| --- | --- | --- | --- |
+| A milestone / SAL | Prezzo concordato (a corpo) | Prezzo × avanzamento del progetto | Scritte a mano: percentuale o importo, data prevista, condizione (data, consegna, SAL approvato). La somma delle rate = prezzo |
+| A consuntivo | Giornate stimate × tariffa (solo previsione) | Giornate approvate × tariffa di vendita del ruolo | Una al mese, calcolata dalle ore approvate del mese chiuso |
+| Pacchetto di giornate | Giornate acquistate × tariffa | Giornate consumate × tariffa del pacchetto | Di solito una all'acquisto (anticipo); oppure rate a mano |
+| Canone | Importo per periodo × numero di periodi | Pro rata temporis (giorni del periodo trascorsi) | Una per periodo, in anticipo (a inizio periodo) o posticipata (a fine periodo) |
+
+**Dall'offerta vinta.** Quando si crea il progetto da un'offerta vinta (fase 5), nasce anche la bozza del piano con un accordo del tipo dell'offerta:
+
+- **a corpo** → accordo a milestone con il prezzo dell'offerta e una rata unica del 100% "a fine lavori", da spezzare a mano;
+- **a consuntivo** → accordo a consuntivo con le tariffe di vendita scontate fotografate nell'offerta e le giornate stimate come tetto indicativo;
+- **pacchetto** → accordo pacchetto con giornate e tariffe dell'offerta e una rata del 100% alla firma.
+
+I progetti senza offerta (manutenzione evolutiva, assistenza) ricevono il piano a mano. Il piano resta modificabile: l'offerta è il punto di partenza, non un vincolo.
+
+**Tariffe a consuntivo e pacchetto.** Se l'accordo nasce da un'offerta valgono le tariffe fotografate dell'offerta; altrimenti la tariffa di vendita del listino (del cliente o standard) alla data del lavoro, con lo sconto eventuale dell'accordo. Le giornate sono le ore approvate divise per le ore del giorno del ruolo, come nella stima dell'offerta.
+
+## Ciclo di vita
+
+Una rata passa da **prevista** a **da fatturare** quando la sua condizione si avvera, e a **fatturata** quando il controller la segna; un SAL per il cliente approvato rende da fatturare le rate che lo aspettano. (Il disegno degli stati è nel documento su Claude.)
+
+| Da | A | Quando | Chi |
+| --- | --- | --- | --- |
+| Rata prevista | Da fatturare | Condizione **data**: arriva la data prevista. **Consegna**: il PM segna la milestone raggiunta. **SAL**: il cliente approva il SAL collegato. **Consuntivo**: si chiude il mese. **Canone**: inizia (anticipato) o finisce (posticipato) il periodo | ToolPM, PM |
+| Da fatturare | Fatturata | Fattura emessa nel gestionale: data, numero e importo fatturato (uguale alla rata, o diverso con una nota) | Controller |
+| Fatturata | Da fatturare | Fattura stornata o segnata per errore, con motivo | Controller |
+| Prevista o da fatturare | Annullata | La rata non si fatturerà (accordo ridotto, milestone tolta), con motivo | PM, controller |
+| SAL in bozza | Inviato | Il PM lo manda al cliente (data); da qui non si modifica | PM |
+| SAL inviato | Approvato | Il cliente lo approva (data, riferimento dell'approvazione) | PM |
+| SAL inviato | Contestato | Il cliente chiede correzioni (motivo); il PM prepara un nuovo SAL che sostituisce il precedente | PM |
+
+Ogni passaggio resta nello Storico, come per offerte e consuntivi.
+
+## Requisiti funzionali
+
+1. **RF-01 Piano del progetto.** Ogni progetto ha al più un piano di fatturazione con uno o più accordi; ogni accordo ha modalità, nome, valore, date di inizio e fine e note. Il piano è in **bozza** finché il PM non lo conferma; da confermato, le modifiche a valore e rate restano nello storico.
+2. **RF-02 Dall'offerta.** Creando il progetto da un'offerta vinta nasce la bozza del piano con un accordo del tipo dell'offerta (sezione Modalità).
+3. **RF-03 Rate a milestone.** Rate con descrizione, percentuale o importo, data prevista e condizione (data, consegna, SAL). La somma deve fare il valore dell'accordo per confermare il piano; altrimenti la pagina mostra la differenza.
+4. **RF-04 Consuntivo mensile.** Alla chiusura di un mese (Consuntivazione › Periodi) nasce per ogni accordo a consuntivo la rata del mese, con il dettaglio per ruolo: giornate approvate, tariffa, importo. Un tetto facoltativo (giornate o importo) segnala il superamento.
+5. **RF-05 Pacchetti.** Giornate acquistate, consumate (dalle ore approvate del progetto, o delle sole attività scelte) e residue; avviso a una soglia (predefinita 80%) e a pacchetto esaurito; un nuovo pacchetto si aggiunge come nuovo accordo.
+6. **RF-06 Canoni.** Importo, periodicità (mensile, trimestrale, semestrale, annuale), anticipato o posticipato, dal / al (al vuoto = finché dura il progetto): le rate si generano da sole per i prossimi 12 mesi.
+7. **RF-07 Ricavo maturato.** Calcolo per progetto e accordo a una data (di solito fine mese), con fatturato, fatture da emettere e ricavi anticipati. Il calcolo del mese chiuso si salva come **SAL interno** e non cambia più; i mesi aperti si calcolano al momento.
+8. **RF-08 SAL per il cliente.** Il PM prepara il SAL di un accordo a milestone: data, avanzamento per attività (proposto dalle percentuali di completamento, correggibile), importo maturato, importo già fatturato, importo del SAL. Ciclo bozza, inviato, approvato o contestato. Documento Word senza costi né margini.
+9. **RF-09 Da fatturare.** Elenco delle rate da fatturare di tutti i progetti, con filtri (mese, cliente, centro di costo, modalità), dove il controller le segna come fatturate (data, numero, importo); anche più rate insieme.
+10. **RF-10 Previsione.** Fatturato previsto per mese nei prossimi 12 mesi (rate previste e da fatturare per data; consuntivi stimati dalle allocazioni del Pianificatore), accanto al fatturato registrato dei 12 mesi passati; per progetto, cliente, centro di costo.
+11. **RF-11 Scheda del progetto.** Nella scheda costi del progetto (Consuntivazione) i numeri della fatturazione: valore del piano, maturato, fatturato, da fatturare, residuo dei pacchetti.
+12. **RF-12 Esportazioni.** Excel e CSV di da fatturare, ricavo maturato e previsione; Word del SAL per il cliente; rendiconto mensile in Excel degli accordi a consuntivo (giornate per ruolo e attività).
+13. **RF-13 Riservatezza.** Importi solo a chi vede gli euro del progetto (come per la scheda costi); il TL vede giornate e avanzamento, mai importi.
+
+## Calcoli
+
+Il ricavo maturato si calcola per accordo a una data D e si somma sul progetto; le fatture da emettere sono la parte maturata non ancora fatturata.
+
+- Milestone: M = P × a(D)
+- Consuntivo: M = Σ per ruolo (ore approvate / ore del giorno del ruolo) × t
+- Pacchetto: M = min(giornate consumate, giornate acquistate) × t
+- Canone: M = Σ per periodo c × giorni trascorsi / giorni del periodo
+- Da emettere = max(M − F, 0); Anticipato = max(F − M, 0)
+
+P = prezzo dell'accordo; a(D) = avanzamento del progetto alla data D (percentuale di completamento, da confermare tra le decisioni); t = tariffa di vendita giornaliera; c = canone del periodo; F = fatturato fino a D. Le ore contano solo se approvate e del progetto (o delle attività dell'accordo). Importi in centesimi, arrotondati al centesimo per riga.
+
+**Esempio.** "Portale ordini", a corpo 30.000 €, con tre rate: 30% alla firma, 40% al SAL di metà lavori, 30% al collaudo.
+
+| A fine mese | Avanzamento | Maturato | Fatturato | Da emettere | Anticipato |
+| --- | --- | --- | --- | --- | --- |
+| Gennaio | 20% | 6.000,00 € | 9.000,00 € (rata 1) | 0 | 3.000,00 € |
+| Febbraio | 55% | 16.500,00 € | 9.000,00 € | 7.500,00 € | 0 |
+| Marzo | 70% | 21.000,00 € | 21.000,00 € (rata 2, SAL approvato) | 0 | 0 |
+
+A febbraio il PM presenta il SAL al 55%; approvato a inizio marzo, la rata 2 da 12.000 € diventa da fatturare. La rata 3 da 9.000 € aspetta il collaudo, anche se a fine lavori il maturato raggiungerà il 100%.
+
+**A consuntivo**, un mese con 18,5 giornate SVS approvate a 380 € e 4 giornate PM a 520 € matura 7.030 + 2.080 = 9.110,00 €, che alla chiusura del mese diventano la rata del mese.
+
+## Profili e permessi
+
+Il PM gestisce piano e SAL dei suoi progetti, il controller segna il fatturato, il TL non vede importi. Nessun ruolo nuovo.
+
+| Profilo | Piano e rate | SAL per il cliente | Da fatturare | Maturato e previsione | Importi |
+| --- | --- | --- | --- | --- | --- |
+| PM del progetto | Crea, modifica, conferma; segna milestone raggiunte | Prepara, invia, registra l'esito | Vede le rate dei suoi progetti | Dei suoi progetti | Sì, dei suoi progetti |
+| PMSenior | Come il PM, su tutti i progetti | Come il PM, su tutti i progetti | Vede tutto | Tutti i progetti | Sì |
+| Controller | Legge; corregge il piano confermato | Legge | **Segna fatturato** e lo storna | Tutti i progetti | Sì |
+| Commerciale | Legge i piani dei progetti dei suoi clienti | Legge | Legge | Dei suoi clienti | Sì, sui progetti dei suoi clienti |
+| TL del progetto | Legge rate e date, senza importi | Legge l'avanzamento, senza importi | No | Solo giornate (consuntivo e pacchetti) | No |
+
+I permessi sono regole pure in `src/permessi/regole.ts`: globali `vedereFatturazione` e `segnareFatturato`; per progetto `gestisceFatturazione` (PM del progetto o PMSenior) e `vedeEuroFatturazione`. "Commerciale dei suoi clienti" vuol dire responsabile di almeno un'offerta del cliente: da confermare.
+
+## Modello dei dati
+
+Quattro collection nuove, tutte con i campi di tracciamento (`creatoIl`, `creatoDa`, `modificatoIl`, `modificatoDa`) e importi in centesimi; una migrazione `012-fatturazione` le crea con validatori e indici e aggiunge il parametro `fatturazione`.
+
+| Collection | Cosa contiene | Campi principali |
+| --- | --- | --- |
+| `piani_fatturazione` | Un piano per progetto, con i suoi accordi | `progettoId` (unico), `offertaId`, `stato` (bozza, confermato), `accordi[]`: `_id`, `modalita`, `nome`, `valoreCentesimi`, `dal`, `al`, `tariffe[]` (ruolo, centesimi al giorno), `scontoPercento`, `attivitaIds[]`, `giornateAcquistate`, `tettoGiornate`, `canone` (importo, periodicità, anticipato), `note`, `versione` |
+| `rate` | Le rate di tutti gli accordi | `progettoId`, `pianoId`, `accordoId`, `numero`, `descrizione`, `importoCentesimi`, `percentuale`, `dataPrevista`, `condizione` (data, consegna, sal, consuntivo, canone), `salId`, `periodo`, `dettaglio[]` (per i consuntivi: ruolo, giornate, tariffa, importo), `stato`, `raggiuntaIl`, `fattura` (data, numero, importo, nota), `annullamento` (motivo), `versione` |
+| `sal` | I SAL per il cliente | `progettoId`, `accordoId`, `numero`, `data`, `avanzamento[]` (attività, percentuale), `percentualeComplessiva`, `maturatoCentesimi`, `fatturatoCentesimi`, `importoCentesimi`, `stato` (bozza, inviato, approvato, contestato), `inviatoIl`, `esito` (data, riferimento o motivo), `sostituisce` |
+| `maturato_mensile` | Il SAL interno dei mesi chiusi, una riga per progetto e accordo | `mese` (AAAA-MM), `progettoId`, `accordoId`, `centroCostoId`, `clienteId`, `maturatoCentesimi`, `fatturatoCentesimi`, `daEmettereCentesimi`, `anticipatoCentesimi`, `avanzamento`, `giornate`, `calcolatoIl` |
+
+Indici: `rate` per stato e data prevista e per progetto; `maturato_mensile` unico su mese + progetto + accordo; `sal` per progetto e numero. Lo Storico registra piani, rate e SAL come già fa per le offerte.
+
+## API e pagine
+
+Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fatturazione** nel menu (`/toolpm/fatturazione`, codice in `frontend/src/app/fatturazione/`).
+
+| Metodo | Percorso | Chi | Cosa fa |
+| --- | --- | --- | --- |
+| GET | `/progetti/:id/piano` | chi vede il progetto | Piano con accordi, rate e totali (importi tolti a chi non vede gli euro) |
+| PUT | `/progetti/:id/piano` | PM del progetto, PMSenior | Salva la bozza (con `versione`, 409 se cambiata) |
+| POST | `/progetti/:id/piano/conferma` | PM del progetto, PMSenior | Conferma il piano dopo i controlli (somma delle rate, date) |
+| POST | `/rate/:id/raggiunta` | PM del progetto, PMSenior | Segna la milestone raggiunta: la rata diventa da fatturare |
+| POST | `/rate/:id/fatturata` | controller | Segna fatturata (data, numero, importo, nota); anche `/rate/fatturate` per più rate |
+| POST | `/rate/:id/storno`, `/rate/:id/annulla` | controller; PM e controller | Riporta a da fatturare; annulla con motivo |
+| GET | `/rate?stato=&mese=&cliente=&centroCosto=&modalita=&formato=` | `vedereFatturazione` | Da fatturare e scadenzario; con `formato` Excel o CSV |
+| GET, POST | `/progetti/:id/sal`, `/sal/:id/{invio,esito}` | PM del progetto, PMSenior | SAL per il cliente e il suo ciclo |
+| GET | `/sal/:id/esporta?formato=docx` | chi vede gli euro del progetto | SAL in Word, senza costi né margini |
+| GET | `/maturato?al=&raggruppa=progetto\|cliente\|centroCosto&formato=` | `vedereFatturazione` | Ricavo maturato, fatturato, da emettere, anticipato |
+| GET | `/previsione?da=&mesi=12&raggruppa=&formato=` | `vedereFatturazione` | Fatturato previsto e registrato per mese |
+
+| Pagina | Percorso | Cosa mostra |
+| --- | --- | --- |
+| Inizio | `/fatturazione` | Le funzioni del profilo, il totale da fatturare del mese |
+| Piano del progetto | `/fatturazione/progetti/:id` | Accordi, rate con stato, pacchetti con consumo e residuo; anche dalla scheda del progetto |
+| SAL | `/fatturazione/sal/:id` | Avanzamento per attività, importi, ciclo e Word |
+| Da fatturare | `/fatturazione/da-fatturare` | Rate pronte per la fattura, con selezione multipla per segnarle fatturate |
+| Ricavo maturato | `/fatturazione/maturato` | Tabella per progetto, cliente o centro di costo a fine mese |
+| Previsione | `/fatturazione/previsione` | Grafico a barre di 24 mesi (12 passati fatturati, 12 futuri previsti) e tabella per progetto |
+
+## Decisioni da confermare
+
+| # | Questione | Proposta |
+| --- | --- | --- |
+| 1 | Cosa vuol dire "solo previsione" con "solo fatturato" | ToolPM pianifica e non emette fatture; il controller segna a mano le rate fatturate (data, numero, importo) per confrontare previsto e fatturato. Niente incassi |
+| 2 | Avanzamento per maturato e SAL a milestone | La percentuale di completamento del progetto inserita dal PM (già usata dall'EVM). Alternativa: costo sostenuto / costo stimato, automatico ma sbagliato quando la stima sfora |
+| 3 | Chi segna il fatturato | Il controller; nessun ruolo nuovo di amministrazione |
+| 4 | Quando nasce la rata del consuntivo | Alla chiusura del mese in Consuntivazione › Periodi, con le sole ore approvate |
+| 5 | Tariffe di consuntivo e pacchetti | Quelle fotografate nell'offerta, se c'è; altrimenti listino del cliente o standard alla data del lavoro, meno lo sconto dell'accordo |
+| 6 | Giornate oltre il pacchetto | Si segnalano e non si fatturano da sole: il PM aggiunge un nuovo pacchetto o un accordo a consuntivo |
+| 7 | Rate dei canoni | Generate da sole 12 mesi avanti, aggiornate a ogni modifica del canone |
+| 8 | Previsione dei consuntivi futuri | Allocazioni del Pianificatore × tariffe dell'accordo; senza allocazioni, la media degli ultimi 3 mesi |
+| 9 | Cosa vede il commerciale | I progetti dei clienti di cui è responsabile di almeno un'offerta |
+| 10 | SAL interno dei mesi chiusi | Calcolato e salvato alla chiusura del mese; se il mese si riapre si ricalcola alla nuova chiusura |
+| 11 | Struttura del piano | Un piano per progetto con più accordi (es. sviluppo a milestone + assistenza a canone) |
+| 12 | SAL per il cliente a consuntivo | Niente SAL: al suo posto il rendiconto mensile in Excel (giornate per ruolo e per attività) da allegare alla fattura |
+
+## Fuori perimetro
+
+- Emissione delle fatture, numerazione fiscale, IVA, fattura elettronica e SdI: restano nel gestionale. Un collegamento automatico (importare numero e data delle fatture) si potrà valutare in seguito.
+- Incassi, scadenze di pagamento, insoluti e solleciti.
+- Scritture contabili di ratei e risconti: ToolPM mostra i numeri (da emettere, anticipato), la contabilità li registra.
+- Valute diverse dall'euro.
+- Attività del progetto indicate già nell'offerta (aperta in fase 5): se verrà fatta, le rate a milestone potranno legarsi a quelle attività.
+- **Richieste evolutive**, la sezione successiva: userà piani e rate di questa sezione per le richieste fatturate a parte.
