@@ -4,7 +4,7 @@
 
 ## Scopo e perimetro
 
-La sezione **Fatturazione e SAL** dice per ogni progetto **quanto si fatturerà e quando**, quanto ricavo è già **maturato** con il lavoro svolto e quale **SAL** presentare al cliente. ToolPM non emette fatture: le fatture si fanno nel gestionale e qui si segna soltanto che una rata è stata fatturata. Le decisioni aperte sono in fondo.
+La sezione **Fatturazione e SAL** dice per ogni progetto **quanto si fatturerà e quando**, quanto ricavo è già **maturato** con il lavoro svolto e quale **SAL** presentare al cliente. ToolPM non emette fatture: le fatture si fanno nel gestionale e qui si segna soltanto che una rata è stata fatturata. Le decisioni 13–15 sono confermate; le altre sono in fondo, da confermare.
 
 Si usa così:
 
@@ -179,7 +179,7 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 
 ## Decisioni da confermare
 
-Quindici scelte: la 13 è già decisa (09/12/2026), le altre hanno una proposta da confermare.
+Quindici scelte: la 13, la 14 e la 15 sono decise (09/12/2026), le altre hanno una proposta da confermare.
 
 | # | Questione | Proposta |
 | --- | --- | --- |
@@ -196,8 +196,8 @@ Quindici scelte: la 13 è già decisa (09/12/2026), le altre hanno una proposta 
 | 11 | Struttura del piano | Un piano per progetto con più accordi (es. sviluppo a corpo + assistenza a canone) |
 | 12 | SAL dei progetti a consuntivo | Il SAL per il cliente resta disponibile per ogni progetto; per gli accordi a consuntivo si aggiunge il rendiconto mensile in Excel (giornate per ruolo e per attività) da allegare alla fattura |
 | 13 | Milestone di progetto e milestone di fatturazione | **Deciso (09/12/2026):** due pianificazioni separate. Le milestone di progetto (sviluppi, consegne) finiscono nel SAL; le rate hanno date e condizioni proprie |
-| 14 | Legame tra una rata e una milestone di progetto o un SAL | Facoltativo, scelto rata per rata; di base nessun legame (la rata segue la sua data o il via libera manuale) |
-| 15 | Dove si gestiscono le milestone di progetto | In una linguetta della scheda del progetto, perché servono anche senza fatturazione; la Fatturazione le legge |
+| 14 | Legame tra una rata e una milestone di progetto o un SAL | **Deciso (09/12/2026):** facoltativo, scelto rata per rata; di base nessun legame (la rata segue la sua data o il via libera manuale) |
+| 15 | Dove si gestiscono le milestone di progetto | **Deciso (09/12/2026):** in una linguetta della scheda del progetto, perché servono anche senza fatturazione; la Fatturazione le legge |
 
 ## Fuori perimetro
 
