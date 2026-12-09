@@ -294,12 +294,6 @@ export function nuovoId(): string {
 
 // ---- Dall'offerta vinta al progetto (blocco F4) ----
 
-export interface AttivitaProposta {
-  codice: string;
-  descrizione: string;
-  stimaGiorni: number;
-}
-
 export interface AnteprimaProgetto {
   offerta: { _id: string; numero: string; titolo: string; revisione: number };
   proposta: {
@@ -310,7 +304,6 @@ export interface AnteprimaProgetto {
     cliente: string | null;
     centroCostoId: string | null;
     pmRisorsaId: string | null;
-    attivita: AttivitaProposta[];
     stime: { managerialeGiorni: number; managerialeCentesimi?: number };
   };
   pmPossibili: { risorsaId: string; nome: string; abilitazione: string }[];
@@ -322,7 +315,6 @@ export interface DatiProgettoDaOfferta {
   descrizione: string | null;
   centroCostoId: string;
   pmRisorsaId: string;
-  attivita: { codice: string; descrizione: string }[];
 }
 
 export interface ProgettoCreato {

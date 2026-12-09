@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { TariffaStandard, TariffaStandardSchema } from '../consuntivazione/tariffe/tariffa.schema.js';
 import { TipologiaCosto, TipologiaCostoSchema } from '../consuntivazione/tipologie/tipologia-costo.schema.js';
 import { Utente, UtenteSchema } from '../auth/utente.schema.js';
-import { Attivita, AttivitaSchema, Progetto, ProgettoSchema } from '../comuni/schemi/progetto.schema.js';
+import { Progetto, ProgettoSchema } from '../comuni/schemi/progetto.schema.js';
 import { Risorsa, RisorsaSchema } from '../comuni/schemi/risorsa.schema.js';
 import { ListinoController } from './listino/listino.controller.js';
 import { ListinoService } from './listino/listino.service.js';
@@ -31,7 +31,6 @@ import { OfferteService } from './offerte.service.js';
       { name: RevisioneOfferta.name, schema: RevisioneOffertaSchema },
       { name: Utente.name, schema: UtenteSchema },
       { name: Progetto.name, schema: ProgettoSchema },
-      { name: Attivita.name, schema: AttivitaSchema },
       { name: Risorsa.name, schema: RisorsaSchema },
     ]),
   ],

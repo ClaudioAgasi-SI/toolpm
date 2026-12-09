@@ -5,8 +5,8 @@ F2: nuova offerta con numero assegnato, stima dell'esempio "Portale ordini" dell
 nelle risposte, PM non coinvolto che non vede l'offerta.
 F3: ciclo di vita dalla barra di stato: invio in approvazione, rifiuto con motivo, approvazione del PMSenior,
 invio al cliente, nuova revisione con confronto, esito "persa" con motivo.
-F4: un'altra offerta "Portale ordini" vinta apre l'anteprima del progetto; scelti PM e centro di costo e
-rinominata un'attività, il progetto nasce con 77 giorni e 18.867,20 € di stima manageriale e tre attività;
+F4: un'altra offerta "Portale ordini" vinta apre l'anteprima del progetto; scelti PM e centro di costo, il
+progetto nasce con 77 giorni e 18.867,20 € di stima manageriale e senza attività (le definisce il PM);
 la scheda costi del progetto mostra l'offerta con ricavo e margine previsti; un secondo progetto non si crea.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs E POI backend/scripts/e2e-offerte.mjs, backend e
@@ -262,23 +262,19 @@ with sync_playwright() as pw:
     expect(p.locator('input[name=codice]')).to_have_value(re.compile(r'^PORT-\d{4}-\d{4}$'))
     expect(p.locator('.stime')).to_contain_text('77 gg')
     expect(p.locator('.stime')).to_contain_text('18.867,20 €')
-    righe = p.locator('table.attivita tbody tr')
-    expect(righe).to_have_count(3)
-    expect(righe.nth(0).locator('td').nth(2)).to_have_text('13,2')
-    expect(righe.nth(1).locator('td').nth(2)).to_have_text('55')
+    expect(p.locator('main')).to_contain_text('Il progetto nasce senza attività')
     expect(p.get_by_role('button', name='Crea il progetto')).to_be_disabled()
 
-    passo('F4 commerciale: sceglie PM e centro di costo, rinomina un\'attività, crea il progetto')
+    passo('F4 commerciale: sceglie PM e centro di costo e crea il progetto, senza attività')
     codice_progetto = p.locator('input[name=codice]').input_value()
     p.select_option('select[name=centroCostoId]', label='CDC-SVI — Sviluppo')
     p.select_option('select[name=pmRisorsaId]', label='Pina Prova (PM)')
-    righe.nth(0).locator('input').nth(1).fill('Analisi funzionale')
     p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-progetto.png', full_page=True)
     p.get_by_role('button', name='Crea il progetto').click()
     p.wait_for_url(re.compile(r'/comuni/progetti/[0-9a-f]{24}$'))
     pid = p.url.rsplit('/', 1)[-1]
     expect(p.locator('main')).to_contain_text(codice_progetto)
-    expect(p.locator('main')).to_contain_text('Analisi funzionale')
+    assert chiama(p, 'GET', f'/api/comuni/progetti/{pid}/attivita') == [], 'Il progetto dall\'offerta non deve avere attività'
 
     passo('F4: l\'offerta mostra il progetto e non propone più di crearlo; il secondo tentativo è rifiutato')
     p.goto(f'{BASE}/offerte/{oid}')

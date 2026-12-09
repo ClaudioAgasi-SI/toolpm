@@ -14,7 +14,7 @@ Si usa così:
 - **TL ed esperti** stimano i giorni per attività e ruolo;
 - il sistema calcola il **costo** dalle tariffe di costo già presenti in Consuntivazione e il **prezzo** da un nuovo listino di vendita per ruolo, con sconto o con un prezzo a corpo deciso a mano;
 - un **PMSenior** approva l'offerta prima dell'invio;
-- dopo l'esito (vinta, persa, ritirata) l'offerta vinta crea il **progetto** in Anagrafiche, con attività e stime manageriali.
+- dopo l'esito (vinta, persa, ritirata) l'offerta vinta crea il **progetto** in Anagrafiche, con le stime manageriali; le attività le definisce il PM.
 
 **Dentro:** offerte e loro revisioni, stima, listino di vendita, approvazione interna, esito, creazione del progetto, elenco con il valore delle offerte aperte, esportazione della stima in Excel e del documento d'offerta.
 
@@ -27,7 +27,7 @@ Si usa così:
 | Offerta | Proposta a un cliente per un lavoro, con un numero (OFF-2026-0001), un oggetto, un tipo, un responsabile e uno stato. Ha una o più revisioni. |
 | Revisione | Versione della stima e del prezzo di un'offerta (rev. 1, 2, …). Si modifica solo finché è in bozza; dopo l'invio è congelata e ogni cambio apre una nuova revisione. |
 | Tipo di offerta | **A corpo**: prezzo fisso per un risultato. **A consuntivo**: si fatturano i giorni lavorati alle tariffe di vendita; la stima è indicativa. **Pacchetto di giornate**: un monte di giorni per ruolo a prezzo concordato, da consumare in un periodo (tipico della manutenzione evolutiva). |
-| Gruppo di stima | Blocco di lavoro della stima (es. Analisi, Sviluppo, Collaudo). Se l'offerta è vinta diventa un'attività del progetto. |
+| Gruppo di stima | Blocco della stima che raccoglie figure e giorni da impiegare (es. Analisi, Sviluppo, Collaudo). Non diventa un'attività del progetto (deciso il 09/12/2026). |
 | Voce di stima | Riga di un gruppo: ruolo, giorni, descrizione facoltativa. |
 | Contingenza | Percentuale di giorni aggiunta alla stima per coprire i rischi; si applica a tutte le voci della revisione. |
 | Tariffa di costo | Costo orario per ruolo, già gestito in Consuntivazione (tariffe standard, tipologia ordinaria). Moltiplicato per le ore di una giornata dà il costo di un giorno. |
@@ -130,7 +130,7 @@ Un'offerta vinta crea il progetto con un clic e una conferma: chi la segna vinta
 | Stima manageriale in giorni | giorni con contingenza |
 | Stima manageriale in euro | costo stimato (è il budget di costo che l'EVM confronta con il consuntivato) |
 | Stima definitiva | vuota: la imposta il PM dopo l'analisi, come oggi |
-| Attività | una per gruppo di stima, con la stima in giorni del gruppo |
+| Attività | nessuna: le definisce il PM dopo l'analisi, come per un progetto creato a mano (deciso il 09/12/2026; prima: una per gruppo di stima) |
 | Collegamento | `offertaId` sul progetto, `progettoId` sull'offerta |
 
 Il **prezzo** non va nelle stime del progetto, che sono di costo: resta sull'offerta e la scheda del progetto lo mostra (ricavo previsto e margine previsto, solo a chi vede gli euro). Sarà il punto di partenza della sezione Fatturazione e SAL. Le allocazioni del Pianificatore non si creano in automatico; la stima per ruolo resta consultabile dalla scheda come aiuto per pianificare.
@@ -181,7 +181,7 @@ Nuova sezione **Offerte** nel menu principale, con le pagine sotto `/toolpm/offe
 | Offerta | `/offerte/:id` | Testata modificabile; barra di stato con le azioni possibili (invia in approvazione, approva o respingi, segna inviata, nuova revisione, esito, crea progetto); linguetta della revisione corrente e storico delle revisioni |
 | Stima | dentro l'offerta | Griglia gruppi × voci (ruolo, giorni, descrizione) con aggiunta, riordino ed eliminazione; contingenza; totali per gruppo e per ruolo; a destra, per chi li vede, costo, prezzo da listino, sconto o prezzo a corpo, margine con l'avviso sotto il minimo; avvisi per i ruoli senza tariffa |
 | Confronto | dentro l'offerta | Due revisioni affiancate: giorni per gruppo e ruolo, prezzo, margine, con le differenze evidenziate |
-| Nuovo progetto | dentro l'offerta vinta | Anteprima del progetto (codice, centro di costo, PM, attività, stime) da correggere e confermare |
+| Nuovo progetto | dentro l'offerta vinta | Anteprima del progetto (codice, centro di costo, PM, stime) da correggere e confermare |
 | Listino di vendita | `/offerte/listino` | Tariffe giornaliere per ruolo, standard e per cliente, con validità; segnala i ruoli senza tariffa |
 
 Nella scheda del progetto in Consuntivazione compare un collegamento all'offerta d'origine con ricavo e margine previsti, solo per chi vede gli euro.
@@ -193,14 +193,14 @@ Tutte e dodici le proposte sono state confermate così come sono il 26/11/2026.
 | N. | Domanda | Decisione |
 | --- | --- | --- |
 | 1 | Quali tipi di offerta servono? | A corpo, a consuntivo, pacchetto di giornate |
-| 2 | Come si struttura la stima? | Gruppi (diventano attività) con voci ruolo × giorni; contingenza unica sulla revisione |
+| 2 | Come si struttura la stima? | Gruppi con voci ruolo × giorni; contingenza unica sulla revisione. Dal 09/12/2026 i gruppi non diventano attività del progetto |
 | 3 | Da dove viene il costo? | Tariffe standard di costo del ruolo già in Consuntivazione, tipologia ordinaria, × ore di una giornata (parametro `oreGiorno`) |
 | 4 | Da dove viene il prezzo? | Nuovo listino giornaliero per ruolo, standard e per cliente, meno lo sconto; a corpo il prezzo finale lo decide il responsabile |
 | 5 | Chi prepara le offerte? | PM, PMSenior e un nuovo ruolo globale **commerciale**, assegnato dall'amministratore come il ruolo controller |
 | 6 | Chi vede costi e margini? | Responsabile (PM, PMSenior, commerciale), PMSenior, controller; i TL stimatori solo i giorni. Dal 09/12/2026 anche i PM del progetto nato dall'offerta, in sola lettura |
 | 7 | Serve sempre l'approvazione prima dell'invio? | Sì, di un PMSenior; sotto il margine minimo del 25% con una nota. Dal 30/11/2026 il PMSenior può approvare anche le revisioni preparate da lui (prima serviva un PMSenior diverso dall'autore) |
 | 8 | Come si gestiscono le modifiche dopo l'invio? | Revisione congelata; ogni modifica apre una nuova revisione, la precedente diventa superata |
-| 9 | Cosa crea un'offerta vinta? | Un progetto In valutazione con cliente, centro di costo, PM, attività dai gruppi e stime manageriali (giorni e costo); il prezzo resta sull'offerta |
+| 9 | Cosa crea un'offerta vinta? | Un progetto In valutazione con cliente, centro di costo, PM e stime manageriali (giorni e costo); il prezzo resta sull'offerta. Dal 09/12/2026 senza attività: le definisce il PM |
 | 10 | Come si numerano le offerte? | OFF-AAAA-NNNN, progressivo per anno |
 | 11 | Serve un documento per il cliente? | Sì, in Word, generato dalla revisione inviata (oggetto, perimetro, stima per gruppo, prezzo, condizioni), da rifinire a mano |
 | 12 | Quali motivi di perdita? | Prezzo, tempi, concorrente, rinuncia del cliente, altro, con una nota libera; elenco modificabile nei parametri |
@@ -211,4 +211,5 @@ Le due sezioni che seguiranno partono da qui, quindi il modello delle offerte la
 
 - **Fatturazione e SAL** (la prossima): userà prezzo, tipo e condizioni dell'offerta vinta per piano di fatturazione, milestone e SAL; a consuntivo e a pacchetto fatturerà le ore approvate della Consuntivazione alle tariffe fotografate nell'offerta, quindi il listino ha già la validità e le tariffe restano sulla revisione.
 - **Richieste evolutive** (dopo): change request e ticket su progetti aperti useranno la stessa stima (gruppi, voci, contingenza, costo, prezzo) come componente riusabile, legata al progetto invece che a una nuova offerta; un pacchetto di giornate potrà essere "consumato" dalle richieste.
+- **Da approfondire** (segnalato il 09/12/2026): le attività del progetto potrebbero essere indicate già in offerta, in modo diverso secondo il tipo (a corpo, a consuntivo, pacchetto di giornate). Oggi la stima ha solo gruppi e voci, e il progetto dall'offerta nasce senza attività.
 - **Non previsti:** costi non di personale (licenze, hardware, trasferte), CRM e anagrafica dei contatti del cliente, firma elettronica, invio dell'offerta per email dal sistema, offerte in valute diverse dall'euro.

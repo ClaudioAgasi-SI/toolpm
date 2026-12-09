@@ -3,7 +3,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import mongoose, { type Connection, type Model } from 'mongoose';
 import { Utente } from '../auth/utente.schema.js';
 import { CentroCosto, Cliente, Ruolo } from '../comuni/schemi/anagrafiche.schema.js';
-import { Attivita, Progetto } from '../comuni/schemi/progetto.schema.js';
+import { Progetto } from '../comuni/schemi/progetto.schema.js';
 import { Risorsa } from '../comuni/schemi/risorsa.schema.js';
 import { codice as leggiCodice, corpo, data, idRotta, numero, objectId, presente, testo } from '../comuni/validazione.js';
 import { AuditService, differenze } from '../infrastruttura/audit.service.js';
@@ -23,7 +23,7 @@ import { calcolaStima, chiaveContatore, numeroOfferta, sottoMargineMinimo, type 
 import { type Azione, azioniPossibili, controlliInvio, fineValidita, fotografiaTariffe, leggiEsito, notaApprovazione, scaduta } from './ciclo.js';
 import { ListinoService } from './listino/listino.service.js';
 import { Offerta, RevisioneOfferta, type StatoOfferta as StatoOffertaTipo, TIPI_OFFERTA } from './offerta.schema.js';
-import { attivitaProposte, codiceLibero, codiceProposto, leggiAttivita, stimeManageriali } from './progetto-da-offerta.js';
+import { codiceLibero, codiceProposto, stimeManageriali } from './progetto-da-offerta.js';
 import { gruppiPerCalcolo, leggiGruppi, ruoliDeiGruppi, vistaRevisione } from './stima.js';
 
 type OffertaDoc = Offerta & {
@@ -63,7 +63,6 @@ export class OfferteService {
     @InjectModel(CentroCosto.name) private readonly centri: Model<CentroCosto>,
     @InjectModel(Ruolo.name) private readonly ruoli: Model<Ruolo>,
     @InjectModel(Progetto.name) private readonly progetti: Model<Progetto>,
-    @InjectModel(Attivita.name) private readonly attivita: Model<Attivita>,
     @InjectModel(Risorsa.name) private readonly risorse: Model<Risorsa>,
     @InjectConnection() private readonly connection: Connection,
     private readonly listino: ListinoService,
@@ -378,8 +377,9 @@ export class OfferteService {
 
   /**
    * Anteprima del progetto da creare: codice proposto (libero), titolo, descrizione e cliente dell'offerta,
-   * centro di costo previsto, PM proposto (il responsabile, se è PM o PMSenior con una risorsa), un'attività
-   * per gruppo e stime manageriali dall'ultima revisione inviata. Elenco dei PM tra cui scegliere.
+   * centro di costo previsto, PM proposto (il responsabile, se è PM o PMSenior con una risorsa) e stime
+   * manageriali dall'ultima revisione inviata. Elenco dei PM tra cui scegliere. Nessuna attività: le definisce il
+   * PM (deciso il 09/12/2026).
    */
   async anteprimaProgetto(s: Soggetto, id: string) {
     const { o, rev } = await this.offertaPerProgetto(s, id);
@@ -398,7 +398,6 @@ export class OfferteService {
         cliente: cliente?.ragioneSociale ?? null,
         centroCostoId: o.centroCostoId ? String(o.centroCostoId) : null,
         pmRisorsaId: pmProposto,
-        attivita: attivitaProposte(rev.gruppi, rev.totali!),
         stime: stimeManageriali(rev.totali!),
       },
       pmPossibili,
@@ -406,8 +405,8 @@ export class OfferteService {
   }
 
   /**
-   * Crea il progetto In valutazione con le correzioni dell'anteprima, in una transazione: prima collega il
-   * progetto all'offerta (solo se non lo è già: un secondo tentativo riceve 409), poi crea progetto e attività.
+   * Crea il progetto In valutazione, senza attività, con le correzioni dell'anteprima, in una transazione: prima
+   * collega il progetto all'offerta (solo se non lo è già: un secondo tentativo riceve 409), poi crea il progetto.
    */
   async creaProgetto(s: Soggetto, id: string, body: unknown) {
     const anteprima = await this.anteprimaProgetto(s, id);
@@ -420,7 +419,7 @@ export class OfferteService {
     if (!(await this.centri.exists({ _id: centroCostoId, attivo: true }))) throw new BadRequestException('centroCostoId: centro di costo inesistente o non attivo');
     const pm = String(presente(c, 'pmRisorsaId') ? c.pmRisorsaId : (p.pmRisorsaId ?? ''));
     if (!anteprima.pmPossibili.some((x) => x.risorsaId === pm)) throw new BadRequestException('pmRisorsaId: scegli il PM del progetto tra i PM e i PMSenior con una risorsa');
-    const attivita = leggiAttivita(c.attivita, p.attivita);
+    if (presente(c, 'attivita')) throw new BadRequestException('attivita: il progetto dall\'offerta nasce senza attività; le definisce il PM');
     if (await this.progetti.exists({ codice })) throw new ConflictException(`Esiste già un progetto con codice ${codice}`);
 
     const progettoId = new mongoose.Types.ObjectId();
@@ -445,12 +444,7 @@ export class OfferteService {
           .exec();
         if (!collegata.modifiedCount) throw new ConflictException('Il progetto di questa offerta è già stato creato');
         await this.progetti.create([dati], { session });
-        const docs = await this.attivita.create(
-          attivita.map((a) => ({ progettoId, codice: a.codice, descrizione: a.descrizione, stimaGiorni: a.stimaGiorni, stato: 'attiva', percentualeCompletamento: 0 })),
-          { session, ordered: true },
-        );
         await this.audit.registra({ collezione: 'progetti', documentoId: progettoId, operazione: 'creazione', dopo: { ...dati, daOfferta: anteprima.offerta.numero } }, session);
-        for (const d of docs) await this.audit.registra({ collezione: 'attivita', documentoId: d._id, operazione: 'creazione', dopo: { progettoId, codice: d.codice, descrizione: d.descrizione, stimaGiorni: d.stimaGiorni } }, session);
         await this.audit.registra({ collezione: 'offerte', documentoId: dati.offertaId, operazione: 'progetto', dopo: { progettoId, codice } }, session);
       });
     } catch (e) {

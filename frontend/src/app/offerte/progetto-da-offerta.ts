@@ -13,14 +13,13 @@ interface Bozza {
   descrizione: string;
   centroCostoId: string;
   pmRisorsaId: string;
-  attivita: { codice: string; descrizione: string; stimaGiorni: number }[];
 }
 
 /**
  * Dall'offerta vinta al progetto (fase 5, blocco F4), sotto /offerte/:id/progetto: anteprima del progetto In
- * valutazione da correggere (codice, titolo, descrizione, centro di costo, PM, codici e descrizioni delle
- * attività) e confermare. Stime manageriali e stime delle attività vengono dall'offerta e non si cambiano qui:
- * dopo la creazione si modificano nel progetto, come sempre.
+ * valutazione da correggere (codice, titolo, descrizione, centro di costo, PM) e confermare. Le stime
+ * manageriali vengono dall'offerta e non si cambiano qui: dopo la creazione si modificano nel progetto, come
+ * sempre. Il progetto nasce senza attività: le definisce il PM (deciso il 09/12/2026).
  */
 @Component({
   selector: 'app-progetto-da-offerta',
@@ -79,25 +78,10 @@ interface Bozza {
         </p>
 
         <h2>Attività</h2>
-        <table class="elenco attivita">
-          <thead>
-            <tr>
-              <th style="width: 12rem">Codice</th>
-              <th>Descrizione</th>
-              <th class="numero" style="width: 9rem">Stima (gg)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (x of b.attivita; track $index) {
-              <tr>
-                <td><input [attr.name]="'att-codice-' + $index" required maxlength="40" [(ngModel)]="x.codice" [ngModelOptions]="{ standalone: true }" /></td>
-                <td><input [attr.name]="'att-descr-' + $index" required maxlength="500" [(ngModel)]="x.descrizione" [ngModelOptions]="{ standalone: true }" /></td>
-                <td class="numero">{{ giorniTesto(x.stimaGiorni) }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-        <p class="tenue">Una per gruppo della stima, con i giorni del gruppo compresa la contingenza. Le allocazioni del Pianificatore non si creano in automatico.</p>
+        <p class="tenue">
+          Il progetto nasce senza attività: le definisce il PM dopo l'analisi, come per un progetto creato a mano. Gruppi e voci della stima
+          restano consultabili nell'offerta, che il PM del progetto può aprire.
+        </p>
 
         <div class="azioni">
           <button type="submit" class="primario" [disabled]="inCorso() || !pronta()">Crea il progetto</button>
@@ -118,7 +102,6 @@ interface Bozza {
     textarea { font: inherit; font-size: 0.9rem; padding: 6px 10px; border: 1px solid #ced4da; border-radius: 6px; }
     h2 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
     .stime { margin: 0; }
-    .attivita input { width: 100%; box-sizing: border-box; }
     .numero { text-align: right; font-variant-numeric: tabular-nums; }
     .azioni { display: flex; gap: 0.5rem; margin-top: 1rem; }
   `,
@@ -135,7 +118,7 @@ export class ProgettoDaOfferta {
   protected readonly centri = signal<VoceAnagrafica[]>([]);
   protected readonly errore = signal('');
   protected readonly inCorso = signal(false);
-  protected b: Bozza = { codice: '', titolo: '', descrizione: '', centroCostoId: '', pmRisorsaId: '', attivita: [] };
+  protected b: Bozza = { codice: '', titolo: '', descrizione: '', centroCostoId: '', pmRisorsaId: '' };
 
   constructor() {
     this.comuni.voci('centri-costo', true).subscribe({ next: (c) => this.centri.set(c), error: (e) => this.errore.set(messaggioErrore(e)) });
@@ -148,7 +131,6 @@ export class ProgettoDaOfferta {
           descrizione: p.descrizione ?? '',
           centroCostoId: p.centroCostoId ?? '',
           pmRisorsaId: p.pmRisorsaId ?? '',
-          attivita: p.attivita.map((x) => ({ ...x })),
         };
         this.anteprima.set(a);
       },
@@ -158,7 +140,7 @@ export class ProgettoDaOfferta {
 
   protected pronta() {
     const b = this.b;
-    return !!(b.codice.trim() && b.titolo.trim() && b.centroCostoId && b.pmRisorsaId && b.attivita.every((x) => x.codice.trim() && x.descrizione.trim()));
+    return !!(b.codice.trim() && b.titolo.trim() && b.centroCostoId && b.pmRisorsaId);
   }
 
   protected crea(a: AnteprimaProgetto) {
@@ -171,7 +153,6 @@ export class ProgettoDaOfferta {
         descrizione: this.b.descrizione.trim() || null,
         centroCostoId: this.b.centroCostoId,
         pmRisorsaId: this.b.pmRisorsaId,
-        attivita: this.b.attivita.map((x) => ({ codice: x.codice.trim(), descrizione: x.descrizione.trim() })),
       })
       .subscribe({
         next: (r) => this.router.navigate(['/comuni/progetti', r.progetto._id]),

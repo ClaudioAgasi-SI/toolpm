@@ -12,7 +12,7 @@
 | F1 — Listino di vendita | Fatto | API `/api/offerte/listino` (elenco, creazione, modifica, cancellazione, storico; 409 per periodi sovrapposti, ruolo e cliente non modificabili) e `/applicabili` (vendita del cliente o standard alla data, costo della tipologia ordinaria × ore del giorno, visibile a chi legge il listino: deciso il 27/11/2026); `ListinoService.tariffePerStima` per F2; pagina **Listino di vendita** con scelta di listino e data, costo (con il periodo della tariffa di costo usata e, per il controller, il collegamento a Consuntivazione › Tariffe) e margine della giornata per ruolo, avvisi per i ruoli senza tariffa, periodi modificabili da PMSenior e controller; voci del listino leggibili nella pagina Storico. Test: 294 backend, 29 frontend. Nessuna migrazione. |
 | F2 — Offerta e stima | Fatto | API `/api/offerte` (elenco, persone, creazione con numero dal contatore nella stessa transazione della revisione 1, testata e revisioni con versione e 409); totali ricalcolati nel backend a ogni salvataggio con le tariffe di oggi; euro tolti dalle risposte a chi non li vede, stimatori limitati a gruppi e voci; storico di testata e stima. Pagine **Offerte** (elenco), **Nuova offerta** e **Offerta** con linguette Stima (griglia con salvataggio automatico, totali per gruppo e ruolo, riquadro di costo, prezzo e margine con avviso sotto il minimo) e Dati dell'offerta. Prova nel browser `e2e/offerte.py` (dati `scripts/e2e-offerte.mjs`): l'esempio "Portale ordini" dalla pagina dà i numeri dell'analisi; il TL non vede euro in pagina né nelle risposte. Test: 307 backend, 29 frontend. Nessuna migrazione. |
 | F3 — Approvazione, invio, revisioni, esito | Fatto | Regole pure del ciclo di vita (`ciclo.ts`) con test; API di invio in approvazione (controlli di stima, tariffe e prezzo con l'elenco dei problemi; fotografia di tariffe e totali), approvazione o rifiuto del PMSenior, anche autore dal 30/11/2026 (nota obbligatoria sotto il margine minimo), invio al cliente con validità e segnalazione delle scadute, nuova revisione come copia, esito vinta, persa (motivo dai parametri) o ritirata; ogni passaggio nello storico. Pagina dell'offerta con barra di stato e sole azioni possibili, linguetta Revisioni con confronto e lettura delle revisioni precedenti. Test d'integrazione dei casi rifiutati (PM che approva, revisione congelata modificata, invio senza tariffe, cambio di tariffe dopo l'approvazione) e prova nel browser del ciclo completo. Test: 323 backend, 31 frontend. Nessuna migrazione. |
-| F4 — Dall'offerta al progetto | Fatto | Regole pure (`progetto-da-offerta.ts`) con test; API di anteprima e creazione del progetto In valutazione dalla revisione inviata (codice proposto libero, centro di costo, PM tra i PM e PMSenior con risorsa, un'attività per gruppo con la sua stima, stime manageriali di giorni con contingenza e costo stimato), in una transazione che collega offerta e progetto una volta sola anche con due richieste contemporanee; storico di progetto, attività e collegamento. Pagina di anteprima (dopo "Vinta" ci si arriva da soli), barra di stato con il progetto creato, scheda costi con ricavo, costo e margine previsti dall'offerta. L'esempio dà 77 gg, 18.867,20 € e tre attività; un secondo tentativo riceve 409. Test: 331 backend, 31 frontend; prova nel browser estesa. Nessuna migrazione (l'indice su `progetti.offertaId` è della 011). Il 09/12/2026, su richiesta: i PM del progetto nato dall'offerta la leggono per intero, euro compresi, senza modificarla (elenco, pagina, scheda costi con collegamento). |
+| F4 — Dall'offerta al progetto | Fatto | Regole pure (`progetto-da-offerta.ts`) con test; API di anteprima e creazione del progetto In valutazione dalla revisione inviata (codice proposto libero, centro di costo, PM tra i PM e PMSenior con risorsa, stime manageriali di giorni con contingenza e costo stimato), in una transazione che collega offerta e progetto una volta sola anche con due richieste contemporanee; storico di progetto e collegamento. Pagina di anteprima (dopo "Vinta" ci si arriva da soli), barra di stato con il progetto creato, scheda costi con ricavo, costo e margine previsti dall'offerta. L'esempio dà 77 gg e 18.867,20 €; un secondo tentativo riceve 409. Test: 331 backend, 31 frontend; prova nel browser estesa. Nessuna migrazione (l'indice su `progetti.offertaId` è della 011). Il 09/12/2026, su richiesta: i PM del progetto nato dall'offerta la leggono per intero, euro compresi, senza modificarla (elenco, pagina, scheda costi con collegamento); il progetto nasce senza attività (prima una per gruppo della stima). |
 | F5 — Elenco, pipeline ed esportazioni | Da fare | |
 | F6 — Test e documentazione | Da fare | |
 
@@ -84,10 +84,10 @@ Ogni blocco finisce con test verdi, documentazione aggiornata (GitHub e document
 
 ### F4 — Dall'offerta al progetto
 
-- `GET /api/offerte/:id/progetto` (anteprima) e `POST` (creazione in una transazione): progetto In valutazione con cliente, centro di costo, PM, attività dai gruppi, stime manageriali; `offertaId` e `progettoId` collegati.
+- `GET /api/offerte/:id/progetto` (anteprima) e `POST` (creazione in una transazione): progetto In valutazione con cliente, centro di costo, PM, stime manageriali, senza attività (dal 09/12/2026: le definisce il PM); `offertaId` e `progettoId` collegati.
 - Pagina di anteprima da correggere e confermare; nella scheda costi del progetto (Consuntivazione) collegamento all'offerta con ricavo e margine previsti, solo a chi vede gli euro.
 
-**Fatto quando:** l'offerta vinta dell'esempio crea un progetto con 77 giorni e 18.867,20 € di stima manageriale e tre attività; un secondo tentativo è rifiutato.
+**Fatto quando:** l'offerta vinta dell'esempio crea un progetto con 77 giorni e 18.867,20 € di stima manageriale, senza attività; un secondo tentativo è rifiutato.
 
 ### F5 — Elenco, pipeline ed esportazioni
 
@@ -112,7 +112,7 @@ Ogni blocco finisce con test verdi, documentazione aggiornata (GitHub e document
 - [x] Nessuna offerta arriva a Inviata senza l'approvazione di un PMSenior (anche l'autore, se PMSenior); sotto il margine minimo l'approvazione ha una nota.
 - [x] Una revisione inviata non si modifica più; la nuova revisione la rende superata e il confronto mostra le differenze.
 - [x] Un cambio di listino non modifica le revisioni già approvate.
-- [x] L'offerta vinta crea una sola volta il progetto In valutazione con attività e stime manageriali, collegato all'offerta.
+- [x] L'offerta vinta crea una sola volta il progetto In valutazione con le stime manageriali (senza attività, dal 09/12/2026), collegato all'offerta.
 - [ ] Elenco e pipeline mostrano valore aperto per stato, scadenze e tasso di successo.
 - [ ] Stima in Excel e documento d'offerta in Word si aprono e il documento non contiene costi né margini.
 - [ ] Ogni passaggio di stato e ogni modifica di prezzo, sconto, contingenza e listino è nello storico.
@@ -131,7 +131,9 @@ Ogni blocco finisce con test verdi, documentazione aggiornata (GitHub e document
 
 ## Decisioni
 
-Le dodici decisioni funzionali sono quelle dell'analisi, confermate il 26/11/2026: tre tipi di offerta; gruppi e voci con contingenza; costo dalle tariffe standard; listino di vendita con sconto o prezzo a corpo; ruolo commerciale; euro solo a responsabile, PMSenior e controller; approvazione sempre di un PMSenior (dal 30/11/2026 anche sulle revisioni preparate da lui); revisioni congelate dopo l'invio; progetto In valutazione dall'offerta vinta; numerazione OFF-AAAA-NNNN; documento in Word; motivi di perdita nei parametri.
+Le dodici decisioni funzionali sono quelle dell'analisi, confermate il 26/11/2026: tre tipi di offerta; gruppi e voci con contingenza; costo dalle tariffe standard; listino di vendita con sconto o prezzo a corpo; ruolo commerciale; euro solo a responsabile, PMSenior e controller; approvazione sempre di un PMSenior (dal 30/11/2026 anche sulle revisioni preparate da lui); revisioni congelate dopo l'invio; progetto In valutazione dall'offerta vinta (dal 09/12/2026 senza attività); numerazione OFF-AAAA-NNNN; documento in Word; motivi di perdita nei parametri.
+
+Da approfondire più avanti (segnalato il 09/12/2026): attività del progetto indicate già in offerta, anche secondo il tipo di offerta.
 
 Le quattro scelte tecniche del piano, confermate il 26/11/2026:
 

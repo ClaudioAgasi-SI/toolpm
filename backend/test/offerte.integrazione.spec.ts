@@ -7,7 +7,7 @@
  *     centesimo, versione e 409, stimatori senza euro, visibilità e storico.
  * F3: ciclo di vita completo (approvazione con i controlli e la fotografia delle tariffe, PMSenior che approva la sua,
  *     nota sotto il margine minimo, rifiuto, invio, revisione congelata, nuova revisione, scadenza, esito, ritiro).
- * F4: dall'offerta vinta al progetto (anteprima, correzioni, creazione una volta sola anche in parallelo, scheda costi).
+ * F4: dall'offerta vinta al progetto senza attività (anteprima, correzioni, creazione una volta sola anche in parallelo, scheda costi).
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -598,7 +598,7 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
         }
       });
 
-      it('anteprima: codice proposto, un\'attività per gruppo, stime manageriali dell\'esempio, PM da scegliere', async () => {
+      it('anteprima: codice proposto, stime manageriali dell\'esempio, PM da scegliere, nessuna attività', async () => {
         const { o, base } = await offertaVinta('Portale ordini F4');
         expect((await come('paola', `${base}/progetto`)).status).toBe(404);
         expect((await come('tito', `${base}/progetto`)).status).toBe(404);
@@ -614,29 +614,20 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
           centroCostoId: null,
           pmRisorsaId: null,
           stime: { managerialeGiorni: 77, managerialeCentesimi: 1886720 },
-          attivita: [
-            { codice: 'ANALISI', descrizione: 'Analisi', stimaGiorni: 13.2 },
-            { codice: 'SVILUPPO', descrizione: 'Sviluppo', stimaGiorni: 55 },
-            { codice: 'COLLAUDO', descrizione: 'Collaudo', stimaGiorni: 8.8 },
-          ],
         });
+        expect(a.body.proposta).not.toHaveProperty('attivita');
         expect(a.body.pmPossibili.map((p: { risorsaId: string }) => p.risorsaId).sort()).toEqual([risorsa.paola, risorsa.sara].sort());
       });
 
-      it('creazione con le correzioni dell\'anteprima, una volta sola; offerta e progetto collegati', async () => {
+      it('creazione con le correzioni dell\'anteprima, senza attività, una volta sola; offerta e progetto collegati', async () => {
         const { o, base } = await offertaVinta('Portale ordini F4 bis');
         const codice = `PORT-F4-${o.numero.slice(-4)}`;
-        const attivita = [
-          { codice: 'AN', descrizione: 'Analisi funzionale' },
-          { codice: 'SV', descrizione: 'Sviluppo' },
-          { codice: 'CO', descrizione: 'Collaudo' },
-        ];
         expect((await invia('tito', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola })).status).toBe(404);
         expect((await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro })).status).toBe(400);
         expect((await invia('cora', 'post', `${base}/progetto`, { codice, pmRisorsaId: risorsa.paola })).status).toBe(400);
         expect((await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: utente.tito.toHexString() })).status).toBe(400);
-        expect((await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola, attivita: attivita.slice(0, 2) })).status).toBe(400);
-        const r = await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola, attivita });
+        expect((await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola, attivita: [{ codice: 'AN', descrizione: 'Analisi' }] })).status).toBe(400);
+        const r = await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola, titolo: 'Portale ordini F4 bis' });
         expect(r.status).toBe(201);
         expect(r.body.progetto).toMatchObject({ codice, titolo: 'Portale ordini F4 bis' });
         expect(r.body.dettaglio.progetto).toMatchObject({ codice });
@@ -653,20 +644,15 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
           descrizione: 'Portale B2B per gli ordini',
         });
         expect(p!.stime.definitivaGiorni).toBeUndefined();
-        const att = await db.collection('attivita').find({ progettoId: pid }).sort({ codice: 1 }).toArray();
-        expect(att.map((x) => [x.codice, x.descrizione, x.stimaGiorni])).toEqual([
-          ['AN', 'Analisi funzionale', 13.2],
-          ['CO', 'Collaudo', 8.8],
-          ['SV', 'Sviluppo', 55],
-        ]);
+        // Nessuna attività: le definisce il PM dopo l'analisi (deciso il 09/12/2026).
+        expect(await db.collection('attivita').countDocuments({ progettoId: pid })).toBe(0);
         expect((await db.collection('offerte').findOne({ _id: new mongoose.Types.ObjectId(o._id as string) }))!.progettoId).toEqual(pid);
         // Un secondo tentativo, o l'anteprima, sono rifiutati.
         expect((await invia('cora', 'post', `${base}/progetto`, { codice: `${codice}-X`, centroCostoId: centro, pmRisorsaId: risorsa.paola })).status).toBe(409);
         expect((await come('cora', `${base}/progetto`)).status).toBe(409);
         expect(await db.collection('progetti').countDocuments({ offertaId: new mongoose.Types.ObjectId(o._id as string) })).toBe(1);
-        // Storico: progetto, attività e collegamento sull'offerta.
+        // Storico: progetto e collegamento sull'offerta.
         expect(await db.collection('audit_log').countDocuments({ collezione: 'progetti', documentoId: String(pid), operazione: 'creazione' })).toBe(1);
-        expect(await db.collection('audit_log').countDocuments({ collezione: 'attivita', operazione: 'creazione', 'dopo.progettoId': { $in: [pid, String(pid)] } })).toBe(3);
         expect(await db.collection('audit_log').countDocuments({ collezione: 'offerte', documentoId: o._id, operazione: 'progetto' })).toBe(1);
 
         // Scheda costi del progetto: offerta con ricavo e margine previsti al PM; il TL non è approvatore.
