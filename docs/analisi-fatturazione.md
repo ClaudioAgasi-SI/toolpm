@@ -1,10 +1,10 @@
 # ToolPM — Analisi della Fatturazione e SAL
 
-09/12/2026 · proposta da confermare; aggiornata il 09/12/2026 con la separazione tra milestone di progetto e rate (decisione 13). Documento su Claude: <https://claude.ai/artifact/Da5e91h397VZkfDqEeFuD3> (questa è la copia nel repository).
+09/12/2026 · analisi definitiva: tutte le quindici decisioni confermate il 09/12/2026. Documento su Claude: <https://claude.ai/artifact/Da5e91h397VZkfDqEeFuD3> (questa è la copia nel repository).
 
 ## Scopo e perimetro
 
-La sezione **Fatturazione e SAL** dice per ogni progetto **quanto si fatturerà e quando**, quanto ricavo è già **maturato** con il lavoro svolto e quale **SAL** presentare al cliente. ToolPM non emette fatture: le fatture si fanno nel gestionale e qui si segna soltanto che una rata è stata fatturata. Le decisioni 1–3 e 13–15 sono confermate; le altre sono in fondo, da confermare.
+La sezione **Fatturazione e SAL** dice per ogni progetto **quanto si fatturerà e quando**, quanto ricavo è già **maturato** con il lavoro svolto e quale **SAL** presentare al cliente. ToolPM non emette fatture: le fatture si fanno nel gestionale e qui si segna soltanto che una rata è stata fatturata. Le decisioni, tutte confermate, sono in fondo.
 
 Si usa così:
 
@@ -70,7 +70,7 @@ Milestone di progetto, SAL e rate hanno tre cicli indipendenti. Una rata passa d
 | Rata prevista | Da fatturare | Condizione **data**: arriva la data prevista. **Via libera**: il PM o il controller la dichiara pronta. **Consuntivo**: si chiude il mese. **Canone**: inizia (anticipato) o finisce (posticipato) il periodo. Solo se legata: **milestone** di progetto raggiunta, **SAL** approvato | ToolPM, PM, controller |
 | Da fatturare | Fatturata | Fattura emessa nel gestionale: data, numero e importo fatturato (uguale alla rata, o diverso con una nota) | Controller, PMSenior, PM del progetto |
 | Fatturata | Da fatturare | Fattura stornata o segnata per errore, con motivo | Controller, PMSenior, PM del progetto |
-| Prevista o da fatturare | Annullata | La rata non si fatturerà (accordo ridotto, rata tolta), con motivo | PM, controller |
+| Prevista o da fatturare | Annullata | La rata non si fatturerà (accordo ridotto, rata tolta, canone che non prosegue), con motivo | PM, controller |
 | SAL in bozza | Inviato | Il PM lo manda al cliente (data); da qui non si modifica | PM |
 | SAL inviato | Approvato | Il cliente lo approva (data, riferimento dell'approvazione) | PM |
 | SAL inviato | Contestato | Il cliente chiede correzioni (motivo); il PM prepara un nuovo SAL che sostituisce il precedente | PM |
@@ -84,7 +84,7 @@ Ogni passaggio resta nello Storico, come per offerte e consuntivi.
 3. **RF-03 Rate a corpo.** Rate con descrizione, percentuale o importo, data prevista e condizione (data o via libera manuale; a scelta milestone di progetto raggiunta o SAL approvato). La somma deve fare il valore dell'accordo per confermare il piano; altrimenti la pagina mostra la differenza.
 4. **RF-04 Consuntivo mensile.** Alla chiusura di un mese (Consuntivazione › Periodi) nasce per ogni accordo a consuntivo la rata del mese, con il dettaglio per ruolo: giornate approvate, tariffa, importo. Un tetto facoltativo (giornate o importo) segnala il superamento.
 5. **RF-05 Pacchetti.** Giornate acquistate, consumate (dalle ore approvate del progetto, o delle sole attività scelte) e residue; avviso a una soglia (predefinita 80%) e a pacchetto esaurito; un nuovo pacchetto si aggiunge come nuovo accordo.
-6. **RF-06 Canoni.** Importo, periodicità (mensile, trimestrale, semestrale, annuale), anticipato o posticipato, dal / al (al vuoto = finché dura il progetto): le rate si generano da sole per i prossimi 12 mesi.
+6. **RF-06 Canoni.** Importo, periodicità (mensile, trimestrale, semestrale, annuale), anticipato o posticipato, dal / al (al vuoto = finché dura il progetto): le rate si generano da sole per i prossimi 12 mesi. Le rate future si possono togliere una per una, o tutte insieme mettendo una data di fine al canone.
 7. **RF-07 Ricavo maturato.** Calcolo per progetto e accordo a una data (di solito fine mese), con fatturato, fatture da emettere e ricavi anticipati. Il calcolo del mese chiuso si salva come **SAL interno** e non cambia più; i mesi aperti si calcolano al momento.
 8. **RF-08 SAL per il cliente.** Il PM prepara il SAL del progetto, indipendente dal piano di fatturazione: data, avanzamento per attività (proposto dalle percentuali di completamento, correggibile), milestone di progetto raggiunte e prossime, e, se lo si vuole mostrare, importo maturato e già fatturato. Ciclo bozza, inviato, approvato o contestato. Documento Word senza costi né margini.
 9. **RF-09 Da fatturare.** Elenco delle rate da fatturare di tutti i progetti, con filtri (mese, cliente, centro di costo, modalità), dove controller, PMSenior e PM del progetto le segnano come fatturate (data, numero, importo); anche più rate insieme.
@@ -131,7 +131,7 @@ Il PM gestisce piano e SAL dei suoi progetti, controller, PMSenior e PM del prog
 | Commerciale | Legge i piani dei progetti dei suoi clienti | Legge | Legge | Dei suoi clienti | Sì, sui progetti dei suoi clienti |
 | TL del progetto | Legge rate e date, senza importi | Legge l'avanzamento, senza importi | No | Solo giornate (consuntivo e pacchetti) | No |
 
-I permessi sono regole pure in `src/permessi/regole.ts`: globale `vedereFatturazione`; per progetto `gestisceFatturazione` (PM del progetto o PMSenior), `segnaFatturato` (controller, PMSenior, PM del progetto) e `vedeEuroFatturazione`. "Commerciale dei suoi clienti" vuol dire responsabile di almeno un'offerta del cliente: da confermare.
+I permessi sono regole pure in `src/permessi/regole.ts`: globale `vedereFatturazione`; per progetto `gestisceFatturazione` (PM del progetto o PMSenior), `segnaFatturato` (controller, PMSenior, PM del progetto) e `vedeEuroFatturazione`. "Commerciale dei suoi clienti" vuol dire responsabile di almeno un'offerta del cliente: decisione 9.
 
 ## Modello dei dati
 
@@ -177,27 +177,27 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 | Ricavo maturato | `/fatturazione/maturato` | Tabella per progetto, cliente o centro di costo a fine mese |
 | Previsione | `/fatturazione/previsione` | Grafico a barre di 24 mesi (12 passati fatturati, 12 futuri previsti) e tabella per progetto |
 
-## Decisioni da confermare
+## Decisioni confermate
 
-Quindici scelte: le 1, 2, 3, 13, 14 e 15 sono decise (09/12/2026), le altre hanno una proposta da confermare.
+Tutte e quindici le decisioni sono confermate (09/12/2026); la 3 e la 7 con le modifiche chieste.
 
-| # | Questione | Proposta |
+| # | Questione | Decisione |
 | --- | --- | --- |
-| 1 | Cosa vuol dire "solo previsione" con "solo fatturato" | **Deciso (09/12/2026):** ToolPM pianifica e non emette fatture; si segnano a mano le rate fatturate (data, numero, importo) per confrontare previsto e fatturato. Niente incassi |
-| 2 | Avanzamento per il maturato a corpo | **Deciso (09/12/2026):** la percentuale di completamento del progetto inserita dal PM (già usata dall'EVM). Alternativa: costo sostenuto / costo stimato, automatico ma sbagliato quando la stima sfora |
-| 3 | Chi segna il fatturato | **Deciso (09/12/2026):** il controller, i PMSenior e il PM del progetto (solo sui suoi progetti); nessun ruolo nuovo di amministrazione |
+| 1 | Cosa vuol dire "solo previsione" con "solo fatturato" | ToolPM pianifica e non emette fatture; si segnano a mano le rate fatturate (data, numero, importo) per confrontare previsto e fatturato. Niente incassi |
+| 2 | Avanzamento per il maturato a corpo | La percentuale di completamento del progetto inserita dal PM (già usata dall'EVM) |
+| 3 | Chi segna il fatturato | Il controller, i PMSenior e il PM del progetto (solo sui suoi progetti); nessun ruolo nuovo di amministrazione |
 | 4 | Quando nasce la rata del consuntivo | Alla chiusura del mese in Consuntivazione › Periodi, con le sole ore approvate |
 | 5 | Tariffe di consuntivo e pacchetti | Quelle fotografate nell'offerta, se c'è; altrimenti listino del cliente o standard alla data del lavoro, meno lo sconto dell'accordo |
 | 6 | Giornate oltre il pacchetto | Si segnalano e non si fatturano da sole: il PM aggiunge un nuovo pacchetto o un accordo a consuntivo |
-| 7 | Rate dei canoni | Generate da sole 12 mesi avanti, aggiornate a ogni modifica del canone |
+| 7 | Rate dei canoni | Generate da sole 12 mesi avanti e aggiornate a ogni modifica del canone; le rate future si possono togliere una per una, o tutte insieme chiudendo il canone con una data di fine |
 | 8 | Previsione dei consuntivi futuri | Allocazioni del Pianificatore × tariffe dell'accordo; senza allocazioni, la media degli ultimi 3 mesi |
 | 9 | Cosa vede il commerciale | I progetti dei clienti di cui è responsabile di almeno un'offerta |
 | 10 | SAL interno dei mesi chiusi | Calcolato e salvato alla chiusura del mese; se il mese si riapre si ricalcola alla nuova chiusura |
 | 11 | Struttura del piano | Un piano per progetto con più accordi (es. sviluppo a corpo + assistenza a canone) |
 | 12 | SAL dei progetti a consuntivo | Il SAL per il cliente resta disponibile per ogni progetto; per gli accordi a consuntivo si aggiunge il rendiconto mensile in Excel (giornate per ruolo e per attività) da allegare alla fattura |
-| 13 | Milestone di progetto e milestone di fatturazione | **Deciso (09/12/2026):** due pianificazioni separate. Le milestone di progetto (sviluppi, consegne) finiscono nel SAL; le rate hanno date e condizioni proprie |
-| 14 | Legame tra una rata e una milestone di progetto o un SAL | **Deciso (09/12/2026):** facoltativo, scelto rata per rata; di base nessun legame (la rata segue la sua data o il via libera manuale) |
-| 15 | Dove si gestiscono le milestone di progetto | **Deciso (09/12/2026):** in una linguetta della scheda del progetto, perché servono anche senza fatturazione; la Fatturazione le legge |
+| 13 | Milestone di progetto e milestone di fatturazione | Due pianificazioni separate. Le milestone di progetto (sviluppi, consegne) finiscono nel SAL; le rate hanno date e condizioni proprie |
+| 14 | Legame tra una rata e una milestone di progetto o un SAL | Facoltativo, scelto rata per rata; di base nessun legame (la rata segue la sua data o il via libera manuale) |
+| 15 | Dove si gestiscono le milestone di progetto | In una linguetta della scheda del progetto, perché servono anche senza fatturazione; la Fatturazione le legge |
 
 ## Fuori perimetro
 
