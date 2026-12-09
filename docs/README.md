@@ -23,7 +23,7 @@ Si accede con email e password; i permessi dipendono dal profilo (TL, PM, PMSeni
 | [piano-fase3.md](piano-fase3.md) | Piano della fase 3 (controllo): invio delle ore, approvazione TL e PM, rifiuto motivato, chiusura dei periodi, storico delle modifiche; confermato il 23/11/2026 e completato il 24/11/2026 |
 | [piano-fase4.md](piano-fase4.md) | Piano della fase 4 (report): scheda costi del progetto, indicatori EVM con stato di tempi e costi e andamento, report per centro di costo, pianificato contro consuntivato, esportazioni Excel e CSV, due viste (dati approvati e provvisori); confermato il 25/11/2026 |
 | [piano-fase5.md](piano-fase5.md) | Piano della fase 5 (offerte e preventivi): blocchi F0–F6 dal listino alla pipeline e alle esportazioni; confermato il 26/11/2026 e completato il 09/12/2026 |
-| [piano-fase6.md](piano-fase6.md) | Piano della fase 6 (fatturazione e SAL): blocchi G0–G7 dalle milestone di progetto al piano di fatturazione, alle rate, al maturato, al SAL e alla previsione; proposto il 09/12/2026 |
+| [piano-fase6.md](piano-fase6.md) | Piano della fase 6 (fatturazione e SAL): blocchi G0–G7 dalle milestone di progetto al piano di fatturazione, alle rate, al maturato, al SAL e alla previsione; confermato il 09/12/2026 |
 | [mongodb-replica-set.md](mongodb-replica-set.md) | Passaggio di MongoDB a replica set a un nodo (fase 1, blocco B0): backup, nuovo container, inizializzazione, stringa di connessione, verifica |
 | [migrazione-dati.md](migrazione-dati.md) | Migrazione dei dati del Pianificatore verso le anagrafiche comuni (fase 1, blocco B7): esportazione dei CSV, come compilarli, importazione in prova e definitiva, verifica |
 

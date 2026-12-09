@@ -1,0 +1,17 @@
+import { Routes } from '@angular/router';
+import { permessoRichiesto } from '../core/accesso';
+
+/**
+ * Rotte della sezione Fatturazione e SAL (fase 6), montate sotto /fatturazione.
+ * G0: pagina iniziale; piano (G2), da fatturare (G3), ricavo maturato (G4), SAL (G5), previsione (G6).
+ * Le milestone di progetto (G1) stanno nella scheda del progetto (decisione 15).
+ */
+export const FATTURAZIONE_ROUTES: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    title: 'Fatturazione · ToolPM',
+    canActivate: [permessoRichiesto('vedereFatturazione')],
+    loadComponent: () => import('./fatturazione-inizio').then((m) => m.FatturazioneInizio),
+  },
+];

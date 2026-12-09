@@ -501,6 +501,13 @@ Sezione Offerte e preventivi; analisi in [analisi-offerte.md](analisi-offerte.md
 
   Il motore dei file della Consuntivazione (`consuntivazione/report/esporta.ts`) ora ha `vista` facoltativa: senza, l'intestazione del file non riporta la riga della vista. Nuova dipendenza `docx` nel backend.
 
+### FatturazioneModule — `/api/fatturazione` (fase 6)
+
+Sezione Fatturazione e SAL; analisi in [analisi-fatturazione.md](analisi-fatturazione.md), piano in [piano-fase6.md](piano-fase6.md). Codice in `src/fatturazione/`.
+
+- **Preparazione (blocco G0).** Modulo registrato sotto `/api/fatturazione`, ancora senza endpoint; migrazione `012-fatturazione` (vedi [database.md](database.md)); parametro `fatturazione` con il suo validatore in `parametri.controller.ts` (`sogliaPacchettoPercento` 1–100, `mesiCanoni` 1–36, `avanzamentoVecchioGiorni` 1–365, tutti interi).
+- **Permessi** (`src/permessi/regole.ts`): globale `vedereFatturazione` (chi ha un'abilitazione, controller, commerciale; quali progetti lo decide il progetto). Per progetto, con `ProgettoPerFatturazione` (approvatori e `clienteId`) e, per il commerciale, l'insieme dei clienti di cui è responsabile di almeno un'offerta (decisione 9): `vedeFatturazioneProgetto` (approvatori TL e PM, PMSenior, controller, commerciale del cliente), `vedeEuroFatturazione` (come sopra ma mai il TL), `gestisceFatturazione` e `gestisceMilestone` (PM del progetto e PMSenior), `segnaFatturato`, `annullaRata` e `correggePianoConfermato` (PM del progetto, PMSenior e controller; decisione 3).
+
 ### Health — `/api/health`
 
 `GET /api/health` → `{ "status": "ok", "database": "toolpm", "mongodb": "connesso" | "non connesso", "replicaSet": "rs0" | null }`. `replicaSet` è il nome del replica set di MongoDB, `null` con un'istanza singola (vedi [mongodb-replica-set.md](mongodb-replica-set.md)).

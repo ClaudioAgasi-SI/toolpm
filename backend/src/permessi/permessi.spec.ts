@@ -2,6 +2,13 @@ import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import mongoose from 'mongoose';
 import { PermessiService } from './permessi.service.js';
 import {
+  annullaRata,
+  correggePianoConfermato,
+  gestisceFatturazione,
+  gestisceMilestone,
+  segnaFatturato,
+  vedeEuroFatturazione,
+  vedeFatturazioneProgetto,
   puoEssereResponsabileOfferta,
   filtroProgettiGestibili,
   modificaOfferta,
@@ -191,7 +198,7 @@ describe('permessi globali', () => {
   it('per ogni profilo', () => {
     const riga = (s: Soggetto) => Object.entries(permessiGlobali(s)).filter(([, v]) => v).map(([k]) => k);
     expect(riga(RISORSA)).toEqual(['consuntivare']);
-    expect(riga(TL)).toEqual(['creareProgetto', 'consuntivare', 'approvare', 'vedereReport', 'vedereOfferte']);
+    expect(riga(TL)).toEqual(['creareProgetto', 'consuntivare', 'approvare', 'vedereReport', 'vedereOfferte', 'vedereFatturazione']);
     expect(riga(PM)).toEqual([
       'creareProgetto',
       'gestireRisorse',
@@ -202,6 +209,7 @@ describe('permessi globali', () => {
       'vedereOfferte',
       'creareOfferte',
       'vedereListino',
+      'vedereFatturazione',
     ]);
     expect(riga(PMSENIOR)).toEqual([
       'gestireClienti',
@@ -217,6 +225,7 @@ describe('permessi globali', () => {
       'creareOfferte',
       'vedereListino',
       'gestireListino',
+      'vedereFatturazione',
     ]);
     expect(riga(CONTROLLER)).toEqual([
       'gestireParametri',
@@ -229,9 +238,10 @@ describe('permessi globali', () => {
       'vedereOfferte',
       'vedereListino',
       'gestireListino',
+      'vedereFatturazione',
     ]);
     // Commerciale (fase 5): offerte e listino in lettura, nient'altro.
-    expect(riga(persona('cora', null, ['risorsa', 'commerciale']))).toEqual(['consuntivare', 'vedereOfferte', 'creareOfferte', 'vedereListino']);
+    expect(riga(persona('cora', null, ['risorsa', 'commerciale']))).toEqual(['consuntivare', 'vedereOfferte', 'creareOfferte', 'vedereListino', 'vedereFatturazione']);
     // L'amministratore senza risorsa collegata non consuntiva.
     expect(riga(ADMIN)).toEqual(['gestireRuoli', 'gestireUtenti']);
   });
@@ -391,3 +401,42 @@ describe('offerte (fase 5)', () => {
   });
 });
 
+
+describe('fatturazione (fase 6)', () => {
+  const COMM = persona('cora', null, ['risorsa', 'commerciale']);
+  const CLIENTE = String(new mongoose.Types.ObjectId());
+  const P = { ...PROGETTO, clienteId: CLIENTE };
+  const suoi = new Set([CLIENTE]);
+  const altri = new Set([String(new mongoose.Types.ObjectId())]);
+
+  it('vede la fatturazione: approvatori, PMSenior, controller, commerciale del cliente', () => {
+    for (const s of [TL, PM, TL_PM, PMSENIOR, CONTROLLER]) expect(vedeFatturazioneProgetto(s, P)).toBe(true);
+    expect(vedeFatturazioneProgetto(COMM, P, suoi)).toBe(true);
+    expect(vedeFatturazioneProgetto(COMM, P, altri)).toBe(false);
+    expect(vedeFatturazioneProgetto(COMM, P)).toBe(false);
+    expect(vedeFatturazioneProgetto(COMM, PROGETTO, suoi)).toBe(false); // progetto senza cliente
+    for (const s of [RISORSA, TL_ESTERNO, PM_ESTERNO, ADMIN, EX_PM]) expect(vedeFatturazioneProgetto(s, P, suoi)).toBe(false);
+  });
+
+  it('importi: mai al TL', () => {
+    expect(vedeEuroFatturazione(TL, P)).toBe(false);
+    for (const s of [PM, TL_PM, PMSENIOR, CONTROLLER]) expect(vedeEuroFatturazione(s, P)).toBe(true);
+    expect(vedeEuroFatturazione(COMM, P, suoi)).toBe(true);
+    expect(vedeEuroFatturazione(COMM, P, altri)).toBe(false);
+    for (const s of [RISORSA, TL_ESTERNO, PM_ESTERNO, ADMIN, EX_PM]) expect(vedeEuroFatturazione(s, P, suoi)).toBe(false);
+  });
+
+  it('piano, SAL e milestone: PM del progetto e PMSenior', () => {
+    for (const regola of [gestisceFatturazione, gestisceMilestone]) {
+      for (const s of [PM, TL_PM, PMSENIOR]) expect(regola(s, P)).toBe(true);
+      for (const s of [TL, CONTROLLER, COMM, RISORSA, PM_ESTERNO, ADMIN, EX_PM]) expect(regola(s, P)).toBe(false);
+    }
+  });
+
+  it('fatture emesse, storni, annullamenti, correzioni: anche il controller (decisione 3)', () => {
+    for (const regola of [segnaFatturato, annullaRata, correggePianoConfermato]) {
+      for (const s of [PM, TL_PM, PMSENIOR, CONTROLLER]) expect(regola(s, P)).toBe(true);
+      for (const s of [TL, COMM, RISORSA, PM_ESTERNO, TL_ESTERNO, ADMIN, EX_PM]) expect(regola(s, P)).toBe(false);
+    }
+  });
+});

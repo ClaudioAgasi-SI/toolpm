@@ -31,6 +31,15 @@ const VALIDATORI: Record<string, (v: unknown) => string | null> = {
       return 'offerte.motiviPerdita deve essere un elenco non vuoto di testi';
     return null;
   },
+  // Fase 6 (fatturazione): soglia di avviso dei pacchetti, mesi in avanti dei canoni, avanzamento vecchio.
+  fatturazione: (v) => {
+    const f = v as { sogliaPacchettoPercento?: unknown; mesiCanoni?: unknown; avanzamentoVecchioGiorni?: unknown } | null;
+    const intero = (x: unknown, min: number, max: number) => typeof x === 'number' && Number.isInteger(x) && x >= min && x <= max;
+    if (!f || !intero(f.sogliaPacchettoPercento, 1, 100)) return 'fatturazione.sogliaPacchettoPercento deve essere un intero tra 1 e 100';
+    if (!intero(f.mesiCanoni, 1, 36)) return 'fatturazione.mesiCanoni deve essere un intero tra 1 e 36';
+    if (!intero(f.avanzamentoVecchioGiorni, 1, 365)) return 'fatturazione.avanzamentoVecchioGiorni deve essere un intero tra 1 e 365';
+    return null;
+  },
 };
 
 /** Parametri di sistema (fase 1, blocco B3): li legge chi ha fatto l'accesso, li modifica il controller. */

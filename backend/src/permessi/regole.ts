@@ -69,6 +69,8 @@ export const PERMESSI_GLOBALI = [
   'creareOfferte',
   'vedereListino',
   'gestireListino',
+  // Fatturazione e SAL (fase 6)
+  'vedereFatturazione',
 ] as const;
 export type PermessoGlobale = (typeof PERMESSI_GLOBALI)[number];
 
@@ -132,6 +134,10 @@ export function permessoGlobale(s: Soggetto, permesso: PermessoGlobale): boolean
       return eCommerciale(s) || ePMoPMSenior(s) || s.ruoli.includes('controller');
     case 'gestireListino':
       return ePMSenior(s) || s.ruoli.includes('controller');
+    case 'vedereFatturazione':
+      // Fatturazione (fase 6): chi ha un'abilitazione (il TL solo giornate e date), controller e commerciali;
+      // quali progetti lo decide il progetto.
+      return s.abilitazione !== null || s.ruoli.includes('controller') || eCommerciale(s);
   }
 }
 
@@ -417,3 +423,56 @@ export function puoApprovareRevisione(s: Soggetto, revisione: { preparataDa?: st
   return ePMSenior(s);
 }
 
+
+// ---- Fatturazione e SAL (fase 6, decisioni 3, 9 e 15 dell'analisi) ----
+
+/** Dati del progetto che servono alle regole della fatturazione. */
+export interface ProgettoPerFatturazione extends ProgettoPerPermessi {
+  clienteId?: string | { toString(): string } | null;
+}
+
+/** Il commerciale segue i clienti di cui è responsabile di almeno un'offerta (decisione 9). */
+function commercialeDelCliente(s: Soggetto, p: ProgettoPerFatturazione, clientiDelCommerciale?: ReadonlySet<string>) {
+  return eCommerciale(s) && p.clienteId != null && Boolean(clientiDelCommerciale?.has(String(p.clienteId)));
+}
+
+/** PM del progetto (approvatore con profilo PM) o PMSenior. */
+const pmDelProgettoOSenior = (s: Soggetto, p: ProgettoPerPermessi) => profiloDiApprovazione(s, p) === 'PM';
+
+/**
+ * Vede la fatturazione del progetto (milestone, piano, rate, SAL): approvatori del progetto (TL e PM),
+ * PMSenior, controller e commerciali del cliente. Gli importi sono a parte: vedeEuroFatturazione.
+ */
+export function vedeFatturazioneProgetto(s: Soggetto, p: ProgettoPerFatturazione, clientiDelCommerciale?: ReadonlySet<string>): boolean {
+  return s.ruoli.includes('controller') || profiloDiApprovazione(s, p) !== null || commercialeDelCliente(s, p, clientiDelCommerciale);
+}
+
+/** Importi della fatturazione: PM del progetto, PMSenior, controller e commerciali del cliente; mai il TL. */
+export function vedeEuroFatturazione(s: Soggetto, p: ProgettoPerFatturazione, clientiDelCommerciale?: ReadonlySet<string>): boolean {
+  return s.ruoli.includes('controller') || pmDelProgettoOSenior(s, p) || commercialeDelCliente(s, p, clientiDelCommerciale);
+}
+
+/** Prepara e conferma il piano di fatturazione, dà il via libera alle rate, gestisce i SAL: PM del progetto e PMSenior. */
+export function gestisceFatturazione(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return pmDelProgettoOSenior(s, p);
+}
+
+/** Pianifica e segna le milestone di progetto (decisione 15): PM del progetto e PMSenior. */
+export function gestisceMilestone(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return pmDelProgettoOSenior(s, p);
+}
+
+/** Segna le fatture emesse e le storna (decisione 3, 09/12/2026): controller, PMSenior e PM del progetto. */
+export function segnaFatturato(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return s.ruoli.includes('controller') || pmDelProgettoOSenior(s, p);
+}
+
+/** Annulla una rata con motivo: PM del progetto, PMSenior e controller. */
+export function annullaRata(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return s.ruoli.includes('controller') || pmDelProgettoOSenior(s, p);
+}
+
+/** Corregge un piano già confermato: chi lo gestisce e il controller. */
+export function correggePianoConfermato(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return s.ruoli.includes('controller') || pmDelProgettoOSenior(s, p);
+}

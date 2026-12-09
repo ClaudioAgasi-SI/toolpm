@@ -1,6 +1,6 @@
 # ToolPM — Piano della fase 6: Fatturazione e SAL
 
-09/12/2026 · proposto, da confermare. Documento su Claude: <https://claude.ai/artifact/QqWnW3Vid5uajE8i2zbJEm> (questa è la copia nel repository).
+09/12/2026 · confermato con le cinque scelte tecniche. Documento su Claude: <https://claude.ai/artifact/QqWnW3Vid5uajE8i2zbJEm> (questa è la copia nel repository).
 
 Piano di lavoro per la sezione **Fatturazione e SAL**, come descritta in [analisi-fatturazione.md](analisi-fatturazione.md) con le quindici decisioni confermate il 09/12/2026. Si lavora come nelle fasi precedenti: un blocco alla volta, prova sul PC e ok prima del successivo.
 
@@ -8,7 +8,7 @@ Piano di lavoro per la sezione **Fatturazione e SAL**, come descritta in [analis
 
 | Blocco | Stato | Note |
 | --- | --- | --- |
-| G0 — Preparazione | Da fare | |
+| G0 — Preparazione | Fatto | Migrazione `012-fatturazione` (5 collection con validatori e indici, parametro `fatturazione` con validatore), permesso globale `vedereFatturazione` e regole per progetto (`vedeFatturazioneProgetto`, `vedeEuroFatturazione`, `gestisceFatturazione`, `gestisceMilestone`, `segnaFatturato`, `annullaRata`, `correggePianoConfermato`) con test, modulo `/api/fatturazione` vuoto, sezione **Fatturazione e SAL** nel menu con la pagina iniziale (chi non ha il permesso torna alla home). Test: 353 backend, 32 frontend. Sul PC: migrazione 012. |
 | G1 — Milestone di progetto | Da fare | |
 | G2 — Piano di fatturazione | Da fare | |
 | G3 — Rate: ciclo e Da fatturare | Da fare | |
@@ -34,7 +34,7 @@ Alla fine della fase ogni progetto ha milestone di progetto e piano di fatturazi
 
 Nuovi: il modulo `src/fatturazione/`, la sezione frontend `app/fatturazione/`, la linguetta Milestone nella scheda del progetto, la migrazione `012-fatturazione`.
 
-## Scelte tecniche da confermare
+## Scelte tecniche confermate
 
 | # | Questione | Proposta |
 | --- | --- | --- |

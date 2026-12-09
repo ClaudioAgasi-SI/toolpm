@@ -255,6 +255,16 @@ Sezione Offerte e preventivi, create dalla migrazione `011-offerte` con validato
 - `contatori`: `_id` (es. `offerte-2026`) e `valore`, per i numeri progressivi delle offerte.
 - `progetti`: indice sparso su `offertaId` (collegamento al progetto creato da un'offerta vinta, blocco F4).
 
+## Collection `milestone_progetto`, `piani_fatturazione`, `rate_fatturazione`, `sal`, `maturato_mensile` (fase 6)
+
+Sezione Fatturazione e SAL, create dalla migrazione `012-fatturazione` con validatori e indici; modello completo in [analisi-fatturazione.md](analisi-fatturazione.md) ("Modello dei dati"). Le rate di fatturazione stanno in `rate_fatturazione` perché `rate` è già la collection delle scale di probabilità del Pianificatore.
+
+- `milestone_progetto`: sviluppi, rilasci e consegne di un progetto — `progettoId`, `numero` (unico per progetto), `nome`, `descrizione`, `attivitaIds`, `dataPrevista`, `dataEffettiva`, `stato` (`pianificata`, `raggiunta`, `annullata`), `annullamento` {da, il, motivo}, `versione`. Indici: `progettoId` + `numero` unico; `stato` + `dataPrevista`.
+- `piani_fatturazione`: un piano per progetto (`progettoId` unico) — `offertaId`, `stato` (`bozza`, `confermato`), `conferma` {da, il}, `accordi` [{_id, `modalita` (`corpo`, `consuntivo`, `pacchetto`, `canone`), `nome`, `valoreCentesimi`, `dal`, `al`, `tariffe` [{ruoloId, centesimiGiorno}], `scontoPercento`, `attivitaIds`, `giornateAcquistate`, `tettoGiornate`, `tettoCentesimi`, `canone` {importoCentesimi, `periodicita` (`mensile`, `trimestrale`, `semestrale`, `annuale`), anticipato}, `note`}], `versione`. Indice sparso su `offertaId`.
+- `rate_fatturazione`: le rate di tutti gli accordi — `progettoId`, `pianoId`, `accordoId`, `numero` (unico per piano e accordo), `descrizione`, `importoCentesimi` (≥ 0), `percentuale`, `dataPrevista`, `condizione` (`data`, `viaLibera`, `consuntivo`, `canone`, `milestone`, `sal`), `milestoneId` e `salId` (solo se legata), `periodo` {dal, al}, `dettaglio` (consuntivi), `stato` (`prevista`, `daFatturare`, `fatturata`, `annullata`), `pronta` {il, perche, da}, `fattura` {data, numero, importoCentesimi, nota, da, il}, `storni`, `annullamento`, `versione`. Indici: `stato` + `dataPrevista`; `progettoId`; sparsi su `milestoneId` e `salId`.
+- `sal`: SAL per il cliente — `progettoId`, `numero` (unico per progetto), `data`, `avanzamento` [{attivitaId, percentuale 0–100}], `percentualeComplessiva`, `milestone`, `mostraImporti`, `maturatoCentesimi`, `fatturatoCentesimi`, `note`, `stato` (`bozza`, `inviato`, `approvato`, `contestato`), `inviatoIl`, `esito`, `sostituisce`, `versione`.
+- `maturato_mensile`: SAL interno dei mesi chiusi — `mese` (AAAA-MM), `progettoId`, `accordoId` (unici insieme), `modalita`, `centroCostoId`, `clienteId`, `maturatoCentesimi`, `fatturatoCentesimi`, `daEmettereCentesimi`, `anticipatoCentesimi`, `avanzamento`, `giornate`, `calcolatoIl`. Indice anche su `progettoId` + `mese`.
+
 ## Collection `utenti`
 
 Utenti che accedono a ToolPM (fase 1, blocco B2). Indice unico su `email` (migrazione `003-indici-utenti`).
@@ -275,12 +285,13 @@ Più i campi di tracciamento.
 
 ## Collection `parametri`
 
-Parametri di sistema, un documento per chiave (indice unico su `chiave`). Valori iniziali creati dalle migrazioni `001-parametri` e `011-offerte`.
+Parametri di sistema, un documento per chiave (indice unico su `chiave`). Valori iniziali creati dalle migrazioni `001-parametri`, `011-offerte` e `012-fatturazione`.
 
 | Chiave | Valore iniziale | Uso |
 |---|---|---|
 | `oreGiorno` | `8` | Ore che fanno un giorno, per confrontare ore consuntivate e stime in giorni |
 | `soglieEvm` | `{ anticipo: 1.05, ritardo: 0.95, fortementeInRitardo: 0.85 }` | Soglie degli stati di tempi e costi dell'EVM |
+| `fatturazione` | `{ sogliaPacchettoPercento: 80, mesiCanoni: 12, avanzamentoVecchioGiorni: 31 }` | Fatturazione (fase 6): consumo dei pacchetti oltre il quale avvisare, mesi in avanti delle rate dei canoni, giorni dopo i quali un avanzamento non aggiornato si segnala |
 | `offerte` | `{ margineMinimoPercento: 25, validitaGiorni: 60, motiviPerdita: [Prezzo, Tempi, Concorrente, Rinuncia del cliente, Altro] }` | Offerte (fase 5): margine sotto il quale l'approvazione chiede una nota, validità predefinita dall'invio, motivi di perdita |
 
 Campi: `chiave` (string, unica), `valore` (qualsiasi tipo), `descrizione`, più i campi di tracciamento.
@@ -300,6 +311,7 @@ Registro delle migrazioni eseguite da `npm run migra`: `_id` è il nome dello sc
 | `007-consuntivazione` | Crea `tipologie_costo`, `tariffe_standard`, `tariffe_personalizzate`, `consuntivi` con i validatori `$jsonSchema` e i loro indici; aggiunge le quattro tipologie iniziali (ORDINARIA predefinita) senza toccare quelle già presenti |
 | `008-controllo` | Crea `periodi` e `audit_log` con i validatori `$jsonSchema` e i loro indici (fase 3) |
 | `011-offerte` | Collection `offerte`, `offerte_revisioni`, `listino_vendita`, `contatori` con validatori e indici; indice sparso `offertaId` su `progetti`; parametro `offerte` (margine minimo 25%, validità 60 giorni, motivi di perdita), senza toccarlo se esiste già (fase 5, blocco F0) |
+| `012-fatturazione` | Collection `milestone_progetto`, `piani_fatturazione`, `rate_fatturazione`, `sal`, `maturato_mensile` con validatori e indici; parametro `fatturazione` (soglia dei pacchetti 80%, canoni 12 mesi avanti, avanzamento vecchio dopo 31 giorni), senza toccarlo se esiste già (fase 6, blocco G0) |
 | `010-blocco-batch` | Indice unico parziale `una_in_corso_per_procedura` su `esecuzioni_batch` (una sola esecuzione `inCorso` per procedura); le eventuali esecuzioni rimaste in corso diventano `interrotta` (fase 4, blocco E3) |
 | `009-report` | Crea `evm_giornalieri` (indice unico progetto + giorno) ed `esecuzioni_batch` con i validatori; indice `consuntivi { "righe.stato": 1, data: 1 }` per i report di periodo (fase 4) |
 

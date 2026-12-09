@@ -33,4 +33,9 @@ export const SEZIONI: Sezione[] = [
     nome: 'Offerte e preventivi',
     descrizione: 'Stima per ruolo, costo, prezzo e margine delle offerte ai clienti, approvazione, esito e progetto dall\'offerta vinta.',
   },
+  {
+    percorso: 'fatturazione',
+    nome: 'Fatturazione e SAL',
+    descrizione: 'Milestone di progetto, piano di fatturazione, rate da fatturare, ricavo maturato, SAL per il cliente e previsione del fatturato.',
+  },
 ];
