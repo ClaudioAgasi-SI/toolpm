@@ -459,7 +459,7 @@ Sezione Offerte e preventivi; analisi in [analisi-offerte.md](analisi-offerte.md
 
   | Metodo | Percorso | Permesso | Descrizione |
   |---|---|---|---|
-  | GET | `/api/offerte?stato=&cliente=&testo=` | `vedereOfferte` | Offerte visibili (commerciali, PMSenior e controller: tutte; gli altri: dove sono responsabili o stimatori), con `giorniConContingenza` dell'ultima revisione; `prezzoCentesimi` e `marginePercento` solo a chi vede gli euro di quell'offerta |
+  | GET | `/api/offerte` (filtri in F5) | `vedereOfferte` | Offerte visibili (commerciali, PMSenior e controller: tutte; gli altri: dove sono responsabili o stimatori), con `giorniConContingenza` dell'ultima revisione; `prezzoCentesimi` e `marginePercento` solo a chi vede gli euro di quell'offerta |
   | GET | `/api/offerte/persone` | `vedereOfferte` | Utenti attivi da proporre come responsabile (`puoEssereResponsabile`: commerciali, PM, PMSenior) o stimatore |
   | POST | `/api/offerte` | `creareOfferte` | Nuova offerta e revisione 1 in bozza nella stessa transazione; numero OFF-AAAA-NNNN da `contatori` (`$inc`, nessun doppione anche in parallelo); responsabile chi crea, o `responsabileId` scelto da un PMSenior; `validitaGiorni` predefinita dal parametro `offerte` |
   | GET | `/api/offerte/:id` | `vedereOfferte` | Testata, revisione corrente, elenco delle revisioni e `permessi` {modifica, stima, vedeEuro, cambiaResponsabile}; 404 a chi non vede l'offerta |
@@ -487,6 +487,16 @@ Sezione Offerte e preventivi; analisi in [analisi-offerte.md](analisi-offerte.md
   | POST | `/api/offerte/:id/progetto` | responsabile, PMSenior | Crea il progetto In valutazione, senza attività (`attivita` nel corpo: 400), con `codice`, `titolo`, `descrizione`, `centroCostoId` (attivo), `pmRisorsaId` (tra i `pmPossibili`, approvatore PM). In una transazione: prima `progettoId` sull'offerta solo se ancora vuoto (un secondo tentativo, anche contemporaneo, riceve 409), poi progetto con `offertaId` e storico. Codice già usato: 409. Risponde con `progetto` e il dettaglio aggiornato dell'offerta |
 
   Il prezzo non va nelle stime del progetto (che sono di costo): la scheda costi della Consuntivazione (`GET /api/consuntivazione/report/progetti/:id`) porta `offerta` {_id, numero, titolo, revisione, visibile, ricavoPrevistoCentesimi, costoStimatoCentesimi, marginePrevistoCentesimi, marginePrevistoPercento}, solo a chi vede gli euro della scheda; `visibile` dice se chi legge può aprire l'offerta (il PM del progetto sì, dal 09/12/2026; il TL del progetto no). Il servizio delle offerte legge i PM del progetto collegato a ogni lettura dell'offerta e, nell'elenco, aggiunge le offerte dei progetti di cui l'utente è PM; il dettaglio ha `permessi.pmProgetto`. `OfferteModule` registra anche i modelli `Progetto` e `Risorsa`.
+- **Elenco, pipeline ed esportazioni (blocco F5)** (regole pure in `pipeline.ts` ed `esportazioni-offerte.ts`, file Word in `word.ts` con la libreria `docx`).
+
+  | Metodo | Percorso | Chi | Descrizione |
+  |---|---|---|---|
+  | GET | `/api/offerte?stato=&cliente=&responsabile=&tipo=&da=&a=&testo=&formato=` | `vedereOfferte` | Elenco filtrato (sempre entro le offerte visibili, massimo 500): `stato` uno o più stati separati da virgola, oppure `aperte` / `chiuse`; `da` e `a` (AAAA-MM-GG) sulla data di creazione, estremi compresi; `testo` su numero e titolo. Valori non validi: 400. Con `formato=xlsx` o `csv` risponde con il file (`toolpm-offerte-<data>`), con una nota sui filtri usati; prezzo e margine ci sono solo se chi scarica ne vede almeno uno |
+  | GET | `/api/offerte/pipeline?…filtri` | `vedereOfferte` | Sulle offerte filtrate: `perStato` (bozza, in approvazione, approvata, inviata: numero, giorni, valore), `aperte`, `inScadenza` (risposta attesa per le offerte prima dell'invio, validità per le inviate, entro 14 giorni o già passata, con `traGiorni`), `successo` (vinte, perse, ritirate, tasso per numero e per valore), `valoriCompleti`. Chi non vede gli euro di nessuna offerta riceve la pipeline senza alcun campo di valore (`pipelineSenzaValori`) |
+  | GET | `/api/offerte/:id/revisioni/:n/esporta?formato=xlsx` | chi vede l'offerta | Stima in Excel (`toolpm-stima-<numero>-rev<n>-<data>`): fogli "Stima" (gruppi e voci) e "Per ruolo"; a chi vede gli euro anche costi, prezzi da listino e il foglio "Prezzo e margine"; al TL stimatore solo giorni |
+  | GET | `/api/offerte/:id/revisioni/:n/esporta?formato=docx` | chi vede gli euro dell'offerta (403 agli altri) | Documento d'offerta in Word (`<numero>-rev<n>.docx`) da una revisione approvata, inviata o superata (409 su bozza e in approvazione): intestazione, oggetto e perimetro, giornate per parte del lavoro, condizioni economiche secondo il tipo (a corpo il prezzo; a consuntivo le tariffe di vendita scontate per figura e l'importo stimato; a pacchetto giornate, tariffe e prezzo), condizioni, validità. Mai costi né margini |
+
+  Il motore dei file della Consuntivazione (`consuntivazione/report/esporta.ts`) ora ha `vista` facoltativa: senza, l'intestazione del file non riporta la riga della vista. Nuova dipendenza `docx` nel backend.
 
 ### Health — `/api/health`
 

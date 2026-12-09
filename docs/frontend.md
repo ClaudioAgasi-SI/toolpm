@@ -50,7 +50,7 @@ frontend/src/
     │   ├── evm-progetto.ts            indicatori EVM nella scheda del progetto (fase 4, E2): stati, spiegazione, tabella, attività
     │   ├── report-costi.ts            Report dei costi (fase 4, E4): periodo, raggruppamenti pronti o personalizzati, filtri, albero espandibile con i totali (+ spec)
     │   ├── report-pianificato.ts      Pianificato e consuntivato (fase 4, E5): risorsa × mese con il dettaglio per progetto e gli scostamenti (+ spec)
-    │   ├── pulsante-scarica.ts        pulsante "Scarica" dei report (fase 4, E6): Excel o CSV con gli stessi filtri, nome del file dal backend (+ spec)
+    │   ├── pulsante-scarica.ts        pulsante "Scarica" dei report (fase 4, E6): Excel o CSV con gli stessi filtri, nome del file dal backend (+ spec); da F5 anche `base`, `voci` (formati ed etichette) ed `etichetta`, usato pure dalle Offerte
     │   ├── report-schede.ts           schede dei report (Costi, Pianificato e consuntivato)
     │   ├── andamento-evm.ts           andamento nel tempo nella scheda (fase 4, E3): grafici di PV/EV/AC e SPI/CPI con le fasce delle soglie, "aggiornato al", tabella
     │   ├── grafico-linee.ts           grafico a linee in SVG su un asse: fasce, nomi a fine linea, legenda, mirino e suggerimento (+ spec delle tacche)
@@ -77,9 +77,9 @@ frontend/src/
     │   ├── modelli.ts                 tipi e funzioni di formato (€/gg, margine della giornata)
     │   ├── listino.ts                 listino di vendita: tariffe alla data per ruolo, avvisi, periodi del ruolo
     │   ├── elenco-listino.ts          periodi di un ruolo in un listino, con inserimento e modifica in riga
-    │   ├── offerte-elenco.ts          elenco delle offerte (F2; filtri completi e pipeline in F5)
+    │   ├── offerte-elenco.ts          elenco con filtri (stato, cliente, responsabile, tipo, periodo, testo), riquadri della pipeline, scadenze, Scarica Excel/CSV (F5)
     │   ├── nuova-offerta.ts           nuova offerta (testata), poi apre la pagina dell'offerta
-    │   ├── offerta.ts                 pagina dell'offerta: intestazione, linguette Stima e Dati dell'offerta
+    │   ├── offerta.ts                 pagina dell'offerta: intestazione, linguette Stima e Dati dell'offerta, menu Scarica della revisione (stima in Excel, documento Word)
     │   ├── testata-offerta.ts         campi della testata (anche per la nuova offerta), stimatori
     │   ├── stima-offerta.ts           griglia gruppi × voci con salvataggio automatico, totali, riquadro di costo, prezzo e margine
     │   ├── barra-stato.ts             stato, riepilogo (approvazione, rifiuto, invio, validità, esito) e azioni possibili con i loro moduli (F3)

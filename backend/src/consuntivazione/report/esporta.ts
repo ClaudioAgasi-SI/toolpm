@@ -33,7 +33,8 @@ export interface Esportazione {
   titolo: string;
   /** Nome breve per il file, es. "report-costi". */
   base: string;
-  vista: Vista;
+  /** Vista dei dati della Consuntivazione; assente per le esportazioni che non ne hanno (offerte, fase 5). */
+  vista?: Vista;
   /** Righe descrittive dopo il titolo (periodo, filtri...). */
   note: string[];
   fogli: Foglio[];
@@ -56,10 +57,12 @@ const dataOraItaliana = (d: Date) => d.toLocaleString('it-IT', { timeZone: 'Euro
 
 /** Righe di intestazione comuni: titolo, vista, note, data di estrazione. */
 export function intestazione(e: Esportazione): string[] {
-  const vista = e.vista === 'provvisoria'
-    ? 'Dati PROVVISORI: comprendono le ore in bozza, inviate e con il via libera del TL, non ancora approvate dal PM'
-    : 'Dati approvati dal PM (e dei mesi chiusi)';
-  return [e.titolo, vista, ...e.note, `Estratto il ${dataOraItaliana(e.estrattoIl ?? new Date())}`];
+  const vista = !e.vista
+    ? []
+    : [e.vista === 'provvisoria'
+        ? 'Dati PROVVISORI: comprendono le ore in bozza, inviate e con il via libera del TL, non ancora approvate dal PM'
+        : 'Dati approvati dal PM (e dei mesi chiusi)'];
+  return [e.titolo, ...vista, ...e.note, `Estratto il ${dataOraItaliana(e.estrattoIl ?? new Date())}`];
 }
 
 /** Nome del file: toolpm-<base>-<AAAA-MM-GG>[-provvisorio].<ext> */

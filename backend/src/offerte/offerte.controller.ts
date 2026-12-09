@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiForbiddenResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Permesso, type UtenteAutenticato, UtenteRichiesta } from '../auth/decoratori.js';
+import { leggiFormato } from '../consuntivazione/report/esporta.js';
 import { OfferteService } from './offerte.service.js';
 
 const ESEMPIO_STIMA = {
@@ -28,12 +29,31 @@ export class OfferteController {
 
   @Get()
   @Permesso('vedereOfferte')
-  @ApiOperation({ summary: 'Offerte visibili, con giorni dell\'ultima revisione; prezzo e margine solo a chi vede gli euro' })
-  @ApiQuery({ name: 'stato', required: false })
+  @ApiOperation({
+    summary: 'Offerte visibili con i filtri, con giorni dell\'ultima revisione; prezzo e margine solo a chi vede gli euro. Con formato=xlsx|csv, il file',
+    description: 'Periodo sulla data di creazione. Commerciali, PMSenior e controller vedono tutte le offerte; gli altri quelle di cui sono responsabili o stimatori e quelle dei progetti di cui sono PM.',
+  })
+  @ApiQuery({ name: 'stato', required: false, description: 'Uno o più stati separati da virgola, oppure aperte / chiuse' })
   @ApiQuery({ name: 'cliente', required: false })
+  @ApiQuery({ name: 'responsabile', required: false, description: 'Id dell\'utente responsabile' })
+  @ApiQuery({ name: 'tipo', required: false, enum: ['corpo', 'consuntivo', 'pacchetto'] })
+  @ApiQuery({ name: 'da', required: false, description: 'AAAA-MM-GG' })
+  @ApiQuery({ name: 'a', required: false, description: 'AAAA-MM-GG' })
   @ApiQuery({ name: 'testo', required: false, description: 'Cerca nel numero e nel titolo' })
-  elenco(@UtenteRichiesta() u: UtenteAutenticato, @Query('stato') stato?: string, @Query('cliente') cliente?: string, @Query('testo') testo?: string) {
-    return this.service.elenco(u, { stato, cliente, testo });
+  @ApiQuery({ name: 'formato', required: false, description: 'xlsx o csv per scaricare l\'elenco' })
+  async elenco(@UtenteRichiesta() u: UtenteAutenticato, @Query() query: Record<string, unknown>) {
+    const formato = leggiFormato(query.formato);
+    return formato ? this.service.esportaElenco(u, query, formato) : this.service.elenco(u, query);
+  }
+
+  @Get('pipeline')
+  @Permesso('vedereOfferte')
+  @ApiOperation({
+    summary: 'Pipeline sulle offerte filtrate (stessi filtri dell\'elenco): valore aperto per stato, in scadenza nei prossimi 14 giorni, tasso di successo per numero e per valore',
+    description: 'I valori contano solo le offerte di cui chi legge vede gli euro (valoriCompleti false se ne manca qualcuna); le ritirate sono a parte.',
+  })
+  pipeline(@UtenteRichiesta() u: UtenteAutenticato, @Query() query: Record<string, unknown>) {
+    return this.service.pipeline(u, query);
   }
 
   @Get('persone')
@@ -166,5 +186,18 @@ export class OfferteController {
   @ApiConflictResponse({ description: 'Offerta non vinta, progetto già creato o codice già usato' })
   creaProgetto(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
     return this.service.creaProgetto(u, id, body);
+  }
+
+  // ---- Esportazioni (F5) ----
+
+  @Get(':id/revisioni/:n/esporta')
+  @Permesso('vedereOfferte')
+  @ApiOperation({
+    summary: 'Stima in Excel (formato=xlsx; importi solo a chi vede gli euro) o documento d\'offerta in Word (formato=docx)',
+    description: 'Il documento d\'offerta si prepara da una revisione approvata, inviata o superata, solo per chi vede gli importi; contiene perimetro, giornate, prezzo, condizioni e validità, mai costi né margini.',
+  })
+  @ApiQuery({ name: 'formato', required: true, enum: ['xlsx', 'docx'] })
+  esportaRevisione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('n') n: string, @Query('formato') formato: string) {
+    return this.service.esportaRevisione(u, id, n, formato);
   }
 }

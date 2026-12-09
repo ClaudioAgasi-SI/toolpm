@@ -157,7 +157,8 @@ Nuovo modulo NestJS `src/offerte/`, percorsi sotto `/api/offerte`; la sezione ha
 
 | Metodo | Percorso | Chi | Cosa |
 | --- | --- | --- | --- |
-| GET | `/api/offerte?stato=&cliente=&responsabile=&tipo=&da=&a=&testo=` | chi vede le offerte | Elenco con totali dell'ultima revisione, scadenze e valore per stato (pipeline) |
+| GET | `/api/offerte?stato=&cliente=&responsabile=&tipo=&da=&a=&testo=&formato=` | chi vede le offerte | Elenco con totali dell'ultima revisione e scadenze; il periodo è sulla data di creazione; con `formato` il file Excel o CSV |
+| GET | `/api/offerte/pipeline?…stessi filtri` | chi vede le offerte | Valore per stato, in scadenza nei 14 giorni, tasso di successo; senza valori a chi non vede gli euro |
 | POST | `/api/offerte` | commerciale, PM, PMSenior | Nuova offerta con la revisione 1 in bozza; numero assegnato |
 | GET / PUT | `/api/offerte/:id` | chi la vede / responsabile, PMSenior | Testata dell'offerta (cliente, titolo, tipo, scadenze, stimatori) |
 | GET | `/api/offerte/:id/revisioni`, `/revisioni/:n` | chi la vede | Revisioni con stima e totali; confronto tra due revisioni |
@@ -168,7 +169,7 @@ Nuovo modulo NestJS `src/offerte/`, percorsi sotto `/api/offerte`; la sezione ha
 | POST | `/api/offerte/:id/revisioni` | responsabile | Nuova revisione come copia dell'ultima inviata |
 | POST | `/api/offerte/:id/esito` | responsabile, PMSenior | Vinta, persa (motivo) o ritirata |
 | GET / POST | `/api/offerte/:id/progetto` | responsabile, PMSenior | Anteprima e creazione del progetto dall'offerta vinta |
-| GET | `/api/offerte/:id/revisioni/:n/esporta?formato=xlsx\|docx` | chi la vede | Stima in Excel; documento d'offerta in Word (senza costi) |
+| GET | `/api/offerte/:id/revisioni/:n/esporta?formato=xlsx\|docx` | chi la vede (Word: chi ne vede gli euro) | Stima in Excel (al TL solo giorni); documento d'offerta in Word senza costi, da una revisione approvata, inviata o superata |
 | GET / POST / PUT / DELETE | `/api/offerte/listino` | lettura: commerciale, PM, PMSenior, controller; modifica: controller, PMSenior | Listino di vendita standard e per cliente, con validità |
 
 ## Pagine
@@ -202,7 +203,7 @@ Tutte e dodici le proposte sono state confermate così come sono il 26/11/2026.
 | 8 | Come si gestiscono le modifiche dopo l'invio? | Revisione congelata; ogni modifica apre una nuova revisione, la precedente diventa superata |
 | 9 | Cosa crea un'offerta vinta? | Un progetto In valutazione con cliente, centro di costo, PM e stime manageriali (giorni e costo); il prezzo resta sull'offerta. Dal 09/12/2026 senza attività: le definisce il PM |
 | 10 | Come si numerano le offerte? | OFF-AAAA-NNNN, progressivo per anno |
-| 11 | Serve un documento per il cliente? | Sì, in Word, generato dalla revisione inviata (oggetto, perimetro, stima per gruppo, prezzo, condizioni), da rifinire a mano |
+| 11 | Serve un documento per il cliente? | Sì, in Word, generato dalla revisione approvata o inviata (oggetto, perimetro, stima per gruppo, prezzo, condizioni), da rifinire a mano |
 | 12 | Quali motivi di perdita? | Prezzo, tempi, concorrente, rinuncia del cliente, altro, con una nota libera; elenco modificabile nei parametri |
 
 ## Fuori perimetro e sezioni successive

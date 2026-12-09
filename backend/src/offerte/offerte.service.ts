@@ -25,6 +25,10 @@ import { ListinoService } from './listino/listino.service.js';
 import { Offerta, RevisioneOfferta, type StatoOfferta as StatoOffertaTipo, TIPI_OFFERTA } from './offerta.schema.js';
 import { codiceLibero, codiceProposto, stimeManageriali } from './progetto-da-offerta.js';
 import { gruppiPerCalcolo, leggiGruppi, ruoliDeiGruppi, vistaRevisione } from './stima.js';
+import { documentoOfferta, esportazioneElenco, esportazioneStima, nomeStato, nomeTipo, type RevisionePerEsportazione } from './esportazioni-offerte.js';
+import { leggiFiltri, pipelineSenzaValori, queryFiltri, riepilogoPipeline } from './pipeline.js';
+import { fileWord } from './word.js';
+import { file, type Formato } from '../consuntivazione/report/esporta.js';
 
 type OffertaDoc = Offerta & {
   _id: mongoose.Types.ObjectId;
@@ -87,21 +91,21 @@ export class OfferteService {
    * offerte, gli altri quelle di cui sono responsabili o stimatori. Giorni dell'ultima revisione per tutti,
    * prezzo e margine solo a chi vede gli euro di quell'offerta.
    */
-  async elenco(s: Soggetto, filtro: { stato?: string; cliente?: string; testo?: string }) {
-    const q: Record<string, unknown> = {};
+  /**
+   * Elenco con i filtri (F5: stato anche multiplo o "aperte"/"chiuse", cliente, responsabile, tipo, periodo sulla
+   * data di creazione, testo). Commerciali, PMSenior e controller vedono tutte le offerte; gli altri quelle di cui
+   * sono responsabili o stimatori e quelle dei progetti di cui sono PM. Giorni dell'ultima revisione per tutti,
+   * prezzo e margine solo a chi vede gli euro di quell'offerta.
+   */
+  async elenco(s: Soggetto, query: Record<string, unknown>, limite = 500) {
+    const q: Record<string, unknown> = queryFiltri(leggiFiltri(query));
     // Progetti nati da offerte di cui il soggetto è PM: ne vede le offerte (deciso il 09/12/2026).
     const mieiProgetti = await this.progettiDiCuiEPm(s);
     if (!(s.ruoli.includes('controller') || ePMSenior(s) || eCommerciale(s))) {
       const io = new mongoose.Types.ObjectId(s.id);
       q.$or = [{ 'responsabile.utenteId': io }, { stimatori: io }, ...(mieiProgetti.length ? [{ progettoId: { $in: mieiProgetti } }] : [])];
     }
-    if (filtro.stato) q.stato = filtro.stato;
-    if (filtro.cliente) q.clienteId = objectId(filtro.cliente, 'cliente');
-    if (filtro.testo?.trim()) {
-      const re = new RegExp(filtro.testo.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      q.$and = [{ $or: [{ numero: re }, { titolo: re }] }];
-    }
-    const offerte = await this.offerte.find(q).sort({ numero: -1 }).limit(500).lean<OffertaDoc[]>().exec();
+    const offerte = await this.offerte.find(q).sort({ numero: -1 }).limit(limite).lean<OffertaDoc[]>().exec();
     const correnti = offerte.map((o) => ({ offertaId: o._id, numero: o.revisioneCorrente }));
     const revisioni = correnti.length
       ? await this.revisioni.find({ $or: correnti }, { offertaId: 1, totali: 1, stato: 1 }).lean<RevisioneDoc[]>().exec()
@@ -117,6 +121,95 @@ export class OfferteService {
         ...(euro ? { prezzoCentesimi: t?.prezzoCentesimi ?? null, marginePercento: t?.marginePercento ?? null } : {}),
       };
     });
+  }
+
+  /** Pipeline sulle offerte filtrate (F5): valore aperto per stato, scadenze, tasso di successo. */
+  async pipeline(s: Soggetto, query: Record<string, unknown>) {
+    const righe = await this.elenco(s, query, 10_000);
+    const r = riepilogoPipeline(
+      righe.map((r) => ({
+        _id: r._id,
+        numero: r.numero,
+        titolo: r.titolo,
+        stato: r.stato,
+        scadenzaRisposta: r.scadenzaRisposta,
+        fineValidita: r.fineValidita,
+        giorniConContingenza: r.giorniConContingenza,
+        ...('prezzoCentesimi' in r ? { prezzoCentesimi: r.prezzoCentesimi } : {}),
+      })),
+      oggiUtc(),
+    );
+    // Chi non vede gli importi di nessuna offerta riceve solo numeri e giorni.
+    return righe.some((x) => 'prezzoCentesimi' in x) ? r : pipelineSenzaValori(r);
+  }
+
+  /** Elenco filtrato in Excel o CSV (F5), con gli stessi permessi dell'elenco. */
+  async esportaElenco(s: Soggetto, query: Record<string, unknown>, formato: Formato) {
+    const righe = await this.elenco(s, query, 10_000);
+    const [clienti, utenti] = await Promise.all([
+      this.clienti.find({ _id: { $in: [...new Set(righe.map((r) => r.clienteId))] } }, { ragioneSociale: 1 }).lean().exec(),
+      this.utenti.find({ _id: { $in: [...new Set(righe.map((r) => r.responsabile.utenteId))] } }, { nome: 1, email: 1 }).lean().exec(),
+    ]);
+    const nc = new Map(clienti.map((c) => [String(c._id), c.ragioneSociale]));
+    const nu = new Map(utenti.map((u) => [String(u._id), u.nome || u.email]));
+    const esito = (e: { stato: string; motivo?: string | null; nota?: string | null } | null) =>
+      e ? [e.motivo, e.nota].filter(Boolean).join(' · ') : '';
+    const f = leggiFiltri(query);
+    const note = [
+      [
+        f.stati?.length ? `stato: ${f.stati.map(nomeStato).join(', ')}` : '',
+        f.tipo ? `tipo: ${nomeTipo(f.tipo)}` : '',
+        f.da || f.a ? `create dal ${f.da ? f.da.toISOString().slice(0, 10) : '…'} al ${f.a ? f.a.toISOString().slice(0, 10) : '…'}` : '',
+        f.testo ? `testo: "${f.testo}"` : '',
+        f.clienteId ? `cliente: ${nc.get(String(f.clienteId)) ?? ''}` : '',
+        f.responsabileId ? `responsabile: ${nu.get(String(f.responsabileId)) ?? ''}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Tutte le offerte visibili',
+    ];
+    const e = esportazioneElenco(
+      righe.map((r) => ({
+        numero: r.numero,
+        cliente: nc.get(r.clienteId) ?? '',
+        titolo: r.titolo,
+        tipo: r.tipo,
+        stato: r.stato,
+        responsabile: nu.get(r.responsabile.utenteId) ?? '',
+        creatoIl: r.creatoIl,
+        scadenzaRisposta: r.scadenzaRisposta,
+        inviataIl: r.inviataIl,
+        fineValidita: r.fineValidita,
+        scaduta: r.scaduta,
+        esito: esito(r.esito),
+        giorniConContingenza: r.giorniConContingenza,
+        ...('prezzoCentesimi' in r ? { prezzoCentesimi: r.prezzoCentesimi, marginePercento: r.marginePercento } : {}),
+      })),
+      note,
+    );
+    return file(e, formato);
+  }
+
+  /**
+   * Una revisione in Excel (stima: chi la vede; importi solo a chi vede gli euro) o il documento d'offerta in
+   * Word (solo a chi vede gli euro, da una revisione approvata, inviata o superata; mai costi né margini).
+   */
+  async esportaRevisione(s: Soggetto, id: string, n: string, formato: unknown) {
+    if (formato !== 'xlsx' && formato !== 'docx') throw new BadRequestException('formato: xlsx (stima) oppure docx (documento d\'offerta)');
+    const o = await this.trovaVisibile(s, id);
+    const rev = await this.trovaRevisione(o, n);
+    const vista = await this.vista(s, o, rev);
+    const [cliente, ruoli] = await Promise.all([
+      this.clienti.findById(o.clienteId, { ragioneSociale: 1 }).lean().exec(),
+      this.ruoli.find({ _id: { $in: ruoliDeiGruppi(rev.gruppi) } }, { codice: 1, descrizione: 1 }).lean().exec(),
+    ]);
+    const nr = new Map(ruoli.map((r) => [String(r._id), r.descrizione || r.codice]));
+    const nomeRuolo = (x: string) => nr.get(x) ?? '?';
+    const perEsportazione = { numero: o.numero, titolo: o.titolo, tipo: o.tipo, cliente: cliente?.ragioneSociale ?? '', descrizione: o.descrizione ?? null, validitaGiorni: o.validitaGiorni ?? null, inviataIl: rev.inviataIl ?? null };
+    const revisione = { ...vista, dataRiferimento: rev.dataRiferimento ?? null } as unknown as RevisionePerEsportazione;
+    if (formato === 'xlsx') return file(esportazioneStima(perEsportazione, revisione, nomeRuolo), 'xlsx');
+    if (!vedeEuroOfferta(s, o)) throw new ForbiddenException('Il documento d\'offerta contiene i prezzi: lo scarica chi vede gli importi dell\'offerta');
+    if (!['approvata', 'inviata', 'superata'].includes(rev.stato)) throw new ConflictException(`Il documento d'offerta si prepara da una revisione approvata o inviata (questa è ${nomeStato(rev.stato).toLowerCase()})`);
+    return fileWord(documentoOfferta(perEsportazione, revisione, nomeRuolo, oggiUtc()), `${o.numero}-rev${rev.numero}.docx`);
   }
 
   async crea(s: Soggetto, body: unknown) {

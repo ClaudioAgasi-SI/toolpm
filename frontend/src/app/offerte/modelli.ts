@@ -321,3 +321,32 @@ export interface ProgettoCreato {
   progetto: { _id: string; codice: string; titolo: string };
   dettaglio: DettaglioOfferta;
 }
+
+// ---- Elenco filtrato e pipeline (blocco F5) ----
+
+export interface FiltriElenco {
+  stato?: string;
+  cliente?: string;
+  responsabile?: string;
+  tipo?: string;
+  da?: string;
+  a?: string;
+  testo?: string;
+}
+
+/** Pipeline; i campi di valore mancano a chi non vede gli importi di nessuna offerta. */
+export interface Pipeline {
+  perStato: { stato: StatoOfferta; numero: number; giorni: number; valoreCentesimi?: number }[];
+  aperte: { numero: number; valoreCentesimi?: number };
+  inScadenza: { _id: string; numero: string; titolo: string; stato: StatoOfferta; tipo: 'risposta' | 'validita'; data: string; traGiorni: number }[];
+  successo: {
+    vinte: number;
+    perse: number;
+    ritirate: number;
+    valoreVinteCentesimi?: number;
+    valorePerseCentesimi?: number;
+    tassoNumeroPercento: number | null;
+    tassoValorePercento?: number | null;
+  };
+  valoriCompleti: boolean;
+}

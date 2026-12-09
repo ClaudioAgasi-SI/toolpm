@@ -8,14 +8,21 @@ invio al cliente, nuova revisione con confronto, esito "persa" con motivo.
 F4: un'altra offerta "Portale ordini" vinta apre l'anteprima del progetto; scelti PM e centro di costo, il
 progetto nasce con 77 giorni e 18.867,20 € di stima manageriale e senza attività (le definisce il PM);
 la scheda costi del progetto mostra l'offerta con ricavo e margine previsti; un secondo progetto non si crea.
+F5: elenco con filtri e pipeline; Excel dell'elenco con i prezzi per il commerciale, CSV senza prezzi per il TL;
+Excel della stima (solo giorni per il TL) e documento d'offerta in Word senza costi né margini.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs E POI backend/scripts/e2e-offerte.mjs, backend e
 frontend avviati (e2e/README.md).
 Uso:  python3 e2e/offerte.py            (BASE=http://localhost:4201/toolpm, CHROME=/usr/bin/google-chrome)
 """
+import csv
+import io
 import json
 import os
 import re
+import zipfile
+
+from openpyxl import load_workbook
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -68,6 +75,13 @@ def controlla_risposte(risposte):
 
 def salvato(p):
     expect(p.locator('.salvataggio')).to_have_text('Salvato', timeout=10_000)
+
+
+def salvato_come(download):
+    """Salva il file scaricato con il nome dato dal server (openpyxl vuole l'estensione) e ne dà il percorso."""
+    percorso = os.path.join(SCREENSHOT, download.suggested_filename)
+    download.save_as(percorso)
+    return percorso
 
 
 def chiama(p, metodo, url, dati=None):
@@ -298,6 +312,68 @@ with sync_playwright() as pw:
     expect(riquadro(p, 'Costo stimato')).to_have_text('18.867,20 €')
     expect(p.locator('.barra-stato .azioni')).to_have_count(0)
     expect(p.locator('input[name=contingenza]')).to_be_disabled()
+
+    passo('F5 commerciale: elenco con filtri e pipeline')
+    entra(p, 'cora')
+    p.goto(f'{BASE}/offerte/elenco')
+    expect(p.locator('.pipeline .tessera')).to_have_count(6)
+    p.select_option('select[name=stato]', 'chiuse')
+    expect(p.locator('table.elenco tbody tr')).to_have_count(2)
+    tasso = p.locator('.tessera', has_text='Tasso di successo')
+    expect(tasso).to_contain_text('50,0%')
+    expect(tasso).to_contain_text('1 vinte su 2')
+    p.fill('input[name=testo]', 'fase 2')
+    expect(p.locator('table.elenco tbody tr')).to_have_count(1)
+    p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-elenco.png', full_page=True)
+
+    passo('F5 commerciale: Excel dell\'elenco filtrato con i prezzi')
+    p.get_by_role('button', name=re.compile('^Scarica')).click()
+    with p.expect_download() as scaricato:
+        p.get_by_role('menuitem', name='Excel (.xlsx)').click()
+    libro = load_workbook(salvato_come(scaricato.value))
+    foglio = libro['Offerte']
+    righe = list(foglio.iter_rows(values_only=True))
+    testa = next(r for r in righe if r and r[0] == 'Numero')
+    assert 'Prezzo' in testa, testa
+    dati = righe[righe.index(testa) + 1:]
+    assert [r[0] for r in dati] == [nuova['numero']], dati
+    assert dati[0][testa.index('Prezzo')] == 30000, dati[0]
+
+    passo('F5 commerciale: Excel della stima e documento d\'offerta in Word senza costi né margini')
+    p.goto(f'{BASE}/offerte/{oid}')
+    p.locator('.scarica-rev').get_by_role('button', name=re.compile('^Scarica')).click()
+    expect(p.get_by_role('menuitem')).to_have_text(['Stima in Excel (.xlsx)', "Documento d'offerta (.docx)"])
+    with p.expect_download() as scaricato:
+        p.get_by_role('menuitem', name='Stima in Excel (.xlsx)').click()
+    assert load_workbook(salvato_come(scaricato.value)).sheetnames == ['Stima', 'Per ruolo', 'Prezzo e margine']
+    p.locator('.scarica-rev').get_by_role('button', name=re.compile('^Scarica')).click()
+    with p.expect_download() as scaricato:
+        p.get_by_role('menuitem', name="Documento d'offerta (.docx)").click()
+    assert scaricato.value.suggested_filename == f"{nuova['numero']}-rev1.docx", scaricato.value.suggested_filename
+    with zipfile.ZipFile(scaricato.value.path()) as z:
+        xml = z.read('word/document.xml').decode('utf8')
+    assert '30.000,00 €' in xml and 'Portale S.r.l.' in xml
+    for vietato in ('osto', 'argine', '18.867,20'):
+        assert vietato not in xml, vietato
+
+    passo('F5 TL: CSV dell\'elenco e Excel della stima senza importi; niente Word')
+    entra(p, 'tito')
+    p.goto(f'{BASE}/offerte/elenco')
+    expect(p.locator('table.elenco tbody tr')).to_have_count(1)
+    p.get_by_role('button', name=re.compile('^Scarica')).click()
+    with p.expect_download() as scaricato:
+        p.get_by_role('menuitem', name='CSV (separato da ;)').click()
+    righe_csv = list(csv.reader(io.StringIO(open(scaricato.value.path(), encoding='utf-8-sig').read()), delimiter=';'))
+    testa = next(r for r in righe_csv if r and r[0] == 'Numero')
+    assert not any(re.search('Prezzo|Margine|Costo', c) for c in testa), testa
+    p.goto(url_offerta)
+    p.locator('.scarica-rev').get_by_role('button', name=re.compile('^Scarica')).click()
+    expect(p.get_by_role('menuitem')).to_have_text(['Stima in Excel, solo giorni (.xlsx)'])
+    with p.expect_download() as scaricato:
+        p.get_by_role('menuitem').click()
+    with zipfile.ZipFile(scaricato.value.path()) as z:
+        tutto = ' '.join(z.read(n).decode('utf8', 'ignore') for n in z.namelist())
+    assert not re.search('Costo|Vendita|Prezzo|Margine', tutto)
 
     browser.close()
     print('Prova delle Offerte superata.')

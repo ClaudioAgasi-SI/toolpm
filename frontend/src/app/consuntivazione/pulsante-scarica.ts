@@ -1,15 +1,27 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, ElementRef, inject, input, signal } from '@angular/core';
 import { messaggioErrore } from '../core/errori';
-import { ConsuntivazioneApiService } from './consuntivazione-api.service';
 
 /** Nome del file dall'intestazione Content-Disposition (attachment; filename="..."). */
 export function nomeDaIntestazione(valore: string | null, ripiego: string) {
   return /filename="?([^";]+)"?/.exec(valore ?? '')?.[1] ?? ripiego;
 }
 
+/** Voce del menu: il valore di `formato` da mandare e il testo da mostrare. */
+export interface VoceScarica {
+  formato: string;
+  etichetta: string;
+}
+
+const VOCI_REPORT: VoceScarica[] = [
+  { formato: 'xlsx', etichetta: 'Excel (.xlsx)' },
+  { formato: 'csv', etichetta: 'CSV (separato da ;)' },
+];
+
 /**
- * Pulsante "Scarica" dei report (fase 4, blocco E6): Excel o CSV con gli stessi filtri della pagina.
- * Il file arriva dal backend già con la riservatezza degli euro e il nome giusto ("provvisorio" se serve).
+ * Pulsante "Scarica" (fase 4, blocco E6; dalla fase 5 anche per le offerte): menu dei formati, file con gli
+ * stessi filtri della pagina. Il file arriva dal backend già con la riservatezza degli euro e il nome giusto.
+ * `base` è la radice delle API (predefinita: la Consuntivazione); `voci` i formati del menu.
  */
 @Component({
   selector: 'app-pulsante-scarica',
@@ -21,8 +33,9 @@ export function nomeDaIntestazione(valore: string | null, ripiego: string) {
       </button>
       @if (aperto()) {
         <span class="menu" role="menu">
-          <button type="button" role="menuitem" (click)="scarica('xlsx')">Excel (.xlsx)</button>
-          <button type="button" role="menuitem" (click)="scarica('csv')">CSV (separato da ;)</button>
+          @for (v of voci(); track v.formato + v.etichetta) {
+            <button type="button" role="menuitem" (click)="scarica(v.formato)">{{ v.etichetta }}</button>
+          }
         </span>
       }
       @if (errore()) {
@@ -40,9 +53,12 @@ export function nomeDaIntestazione(valore: string | null, ripiego: string) {
   `,
 })
 export class PulsanteScarica {
-  private readonly api = inject(ConsuntivazioneApiService);
-  /** Percorso sotto /api/consuntivazione, es. "report/costi". */
+  private readonly http = inject(HttpClient);
+  /** Radice delle API, es. "/api/offerte". */
+  readonly base = input('/api/consuntivazione');
+  /** Percorso sotto la radice, es. "report/costi". */
   readonly percorso = input.required<string>();
+  readonly voci = input<VoceScarica[]>(VOCI_REPORT);
   readonly filtri = input<Record<string, string | undefined>>({});
   readonly etichetta = input('Scarica');
 
@@ -57,11 +73,14 @@ export class PulsanteScarica {
     if (this.aperto() && !(this.elemento.nativeElement as HTMLElement).contains(e.target as Node)) this.aperto.set(false);
   }
 
-  protected scarica(formato: 'xlsx' | 'csv') {
+  protected scarica(formato: string) {
     this.aperto.set(false);
     this.lavoro.set(true);
     this.errore.set('');
-    this.api.scarica(this.percorso(), this.filtri(), formato).subscribe({
+    let params = new HttpParams().set('formato', formato);
+    for (const [k, v] of Object.entries(this.filtri())) if (v) params = params.set(k, v);
+    const url = this.percorso() ? `${this.base()}/${this.percorso()}` : this.base();
+    this.http.get(url, { params, responseType: 'blob', observe: 'response' }).subscribe({
       next: (r) => {
         const url = URL.createObjectURL(r.body!);
         const a = document.createElement('a');

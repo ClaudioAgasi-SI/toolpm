@@ -8,11 +8,13 @@ import type {
   DatiTestata,
   DatiVoceListino,
   DettaglioOfferta,
+  FiltriElenco,
   EsitoApprovazione,
   ListinoApplicabile,
   Offerta,
   OffertaInElenco,
   Persona,
+  Pipeline,
   ProgettoCreato,
   Revisione,
   VoceListino,
@@ -47,10 +49,11 @@ export class OfferteApiService {
   }
 
   // Offerte e stima (blocco F2)
-  offerte(filtro: { stato?: string; cliente?: string; testo?: string } = {}) {
-    let params = new HttpParams();
-    for (const [k, v] of Object.entries(filtro)) if (v) params = params.set(k, v);
-    return this.http.get<OffertaInElenco[]>(this.base, { params });
+  offerte(filtro: FiltriElenco = {}) {
+    return this.http.get<OffertaInElenco[]>(this.base, { params: parametri(filtro) });
+  }
+  pipeline(filtro: FiltriElenco = {}) {
+    return this.http.get<Pipeline>(`${this.base}/pipeline`, { params: parametri(filtro) });
   }
   persone() {
     return this.http.get<Persona[]>(`${this.base}/persone`);
@@ -95,4 +98,10 @@ export class OfferteApiService {
   creaProgetto(id: string, dati: DatiProgettoDaOfferta) {
     return this.http.post<ProgettoCreato>(`${this.base}/${id}/progetto`, dati);
   }
+}
+
+function parametri(filtro: object) {
+  let params = new HttpParams();
+  for (const [k, v] of Object.entries(filtro) as [string, string | undefined][]) if (v) params = params.set(k, v);
+  return params;
 }

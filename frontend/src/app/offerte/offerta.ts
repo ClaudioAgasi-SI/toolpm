@@ -5,6 +5,7 @@ import type { VoceAnagrafica } from '../comuni/modelli';
 import { messaggioErrore } from '../core/errori';
 import { type DatiTestata, type DettaglioOfferta, giorniTesto, nomePersona, nomeTipo, type Persona, type Revisione } from './modelli';
 import { OfferteApiService } from './offerte-api.service';
+import { PulsanteScarica, type VoceScarica } from '../consuntivazione/pulsante-scarica';
 import { BarraStato } from './barra-stato';
 import { RevisioniOfferta } from './revisioni-offerta';
 import { StimaOfferta } from './stima-offerta';
@@ -17,7 +18,7 @@ import { TestataOfferta } from './testata-offerta';
  */
 @Component({
   selector: 'app-offerta',
-  imports: [RouterLink, BarraStato, RevisioniOfferta, StimaOfferta, TestataOfferta],
+  imports: [RouterLink, BarraStato, PulsanteScarica, RevisioniOfferta, StimaOfferta, TestataOfferta],
   template: `
     <p class="briciole"><a routerLink="/offerte">Offerte e preventivi</a> › <a routerLink="/offerte/elenco">Offerte</a> ›</p>
     @if (errore()) {
@@ -53,6 +54,16 @@ import { TestataOfferta } from './testata-offerta';
         <button type="button" [class.attiva]="linguetta() === 'stima'" (click)="linguetta.set('stima')">Stima</button>
         <button type="button" [class.attiva]="linguetta() === 'revisioni'" (click)="apriRevisioni()">Revisioni ({{ d.revisioni.length }})</button>
         <button type="button" [class.attiva]="linguetta() === 'dati'" (click)="linguetta.set('dati')">Dati dell'offerta</button>
+        @if (d.revisione) {
+          <span class="scarica-rev">
+            <app-pulsante-scarica
+              base="/api/offerte"
+              [percorso]="d.offerta._id + '/revisioni/' + d.revisione.numero + '/esporta'"
+              [voci]="vociScarica()"
+              etichetta="Scarica"
+            />
+          </span>
+        }
       </nav>
 
       @if (linguetta() === 'stima') {
@@ -96,6 +107,7 @@ import { TestataOfferta } from './testata-offerta';
     .sottotitolo { margin: 0; color: #5a6478; }
     .linguette { display: flex; gap: 0.25rem; border-bottom: 1px solid #d5dbe7; margin: 1rem 0; }
     .linguette button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 0.5rem 0.9rem; }
+    .scarica-rev { margin-left: auto; align-self: center; }
     .linguette button.attiva { border-bottom-color: var(--accento); color: var(--accento); font-weight: 600; }
   `,
 })
@@ -120,6 +132,18 @@ export class OffertaPagina {
   protected readonly messaggioTestata = signal('');
   protected readonly inCorso = signal(false);
 
+  /**
+   * Scarica della revisione corrente (F5): Excel della stima a chi vede l'offerta (importi solo a chi li vede);
+   * documento d'offerta in Word a chi vede gli euro, da una revisione approvata, inviata o superata.
+   */
+  protected readonly vociScarica = computed<VoceScarica[]>(() => {
+    const d = this.dettaglio();
+    const voci: VoceScarica[] = [{ formato: 'xlsx', etichetta: d?.permessi.vedeEuro ? 'Stima in Excel (.xlsx)' : 'Stima in Excel, solo giorni (.xlsx)' }];
+    if (d?.permessi.vedeEuro && d.revisione && ['approvata', 'inviata', 'superata'].includes(d.revisione.stato)) {
+      voci.push({ formato: 'docx', etichetta: "Documento d'offerta (.docx)" });
+    }
+    return voci;
+  });
   protected readonly versioneStima = computed(() => this.ultimaSalvata()?.versione ?? this.dettaglio()?.revisione?.versione ?? 0);
   protected readonly giorni = computed(() => (this.ultimaSalvata() ?? this.dettaglio()?.revisione)?.totali.giorniConContingenza ?? 0);
 

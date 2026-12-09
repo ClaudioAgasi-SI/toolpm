@@ -7,6 +7,7 @@
  *     centesimo, versione e 409, stimatori senza euro, visibilità e storico.
  * F3: ciclo di vita completo (approvazione con i controlli e la fotografia delle tariffe, PMSenior che approva la sua,
  *     nota sotto il margine minimo, rifiuto, invio, revisione congelata, nuova revisione, scadenza, esito, ritiro).
+ * F5: filtri dell'elenco, pipeline, Excel e CSV dell'elenco, Excel della stima, documento d'offerta in Word (riservatezza).
  * F4: dall'offerta vinta al progetto senza attività (anteprima, correzioni, creazione una volta sola anche in parallelo, scheda costi).
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
@@ -18,6 +19,8 @@ import { pathToFileURL } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import mongoose from 'mongoose';
+import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import request from 'supertest';
 import { cifraPassword } from '../src/auth/password.js';
 
@@ -568,6 +571,120 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
           'stato: persa',
         ]);
         expect(voci.find((v) => v.operazione === 'stato: bozza')?.dopo).toMatchObject({ motivo: 'Prezzo troppo basso' });
+      });
+    });
+
+    describe('F5 — elenco, pipeline ed esportazioni', () => {
+      const binario = (res: request.Response, fatto: (e: Error | null, b: Buffer) => void) => {
+        const parti: Buffer[] = [];
+        res.on('data', (c: Buffer) => parti.push(c));
+        res.on('end', () => fatto(null, Buffer.concat(parti)));
+      };
+      const scarica = (chi: string, url: string) => api().get(url).set('Cookie', cookie[chi]).buffer(true).parse(binario);
+      const fogli = async (b: Buffer) => {
+        const libro = new ExcelJS.Workbook();
+        await libro.xlsx.load(b as never);
+        return libro;
+      };
+      const testoXlsx = async (b: Buffer) => {
+        const zip = await JSZip.loadAsync(b);
+        return (await Promise.all(Object.values(zip.files).map((f) => f.async('string')))).join(' ');
+      };
+      const VIETATI_EURO = /Costo|Vendita|Prezzo|Margine/;
+
+      it('filtri dell\'elenco: stato multiplo o aperte, tipo, responsabile, testo, periodo', async () => {
+        const tutte = (await come('sara', '/api/offerte')).body as { stato: string; tipo: string; responsabile: { utenteId: string }; titolo: string }[];
+        const aperte = (await come('sara', '/api/offerte?stato=aperte')).body as { stato: string }[];
+        expect(aperte.length).toBe(tutte.filter((o) => ['bozza', 'inApprovazione', 'approvata', 'inviata'].includes(o.stato)).length);
+        const vp = (await come('sara', '/api/offerte?stato=vinta,persa')).body as { stato: string }[];
+        expect(vp.length).toBe(tutte.filter((o) => ['vinta', 'persa'].includes(o.stato)).length);
+        expect(vp.length).toBeGreaterThan(0);
+        const cons = (await come('sara', '/api/offerte?tipo=consuntivo')).body as { tipo: string }[];
+        expect(cons.length).toBeGreaterThan(0);
+        expect(cons.every((o) => o.tipo === 'consuntivo')).toBe(true);
+        const diSara = (await come('sara', `/api/offerte?responsabile=${utente.sara.toHexString()}`)).body as { responsabile: { utenteId: string } }[];
+        expect(diSara.length).toBe(tutte.filter((o) => o.responsabile.utenteId === utente.sara.toHexString()).length);
+        expect((await come('sara', '/api/offerte?testo=parallela')).body).toHaveLength(6);
+        expect((await come('sara', '/api/offerte?da=2999-01-01')).body).toHaveLength(0);
+        const oggi = new Date().toISOString().slice(0, 10);
+        expect((await come('sara', `/api/offerte?da=${oggi}&a=${oggi}`)).body).toHaveLength(tutte.length);
+        expect((await come('sara', '/api/offerte?stato=boh')).status).toBe(400);
+        expect((await come('sara', '/api/offerte?tipo=gratis')).status).toBe(400);
+      });
+
+      it('pipeline: valore aperto per stato e tasso di successo; chi non vede gli euro ha solo i numeri', async () => {
+        const tutte = (await come('sara', '/api/offerte')).body as { stato: string; prezzoCentesimi: number | null }[];
+        const p = (await come('sara', '/api/offerte/pipeline')).body;
+        const conta = (st: string) => tutte.filter((o) => o.stato === st);
+        const somma = (st: string) => conta(st).reduce((t, o) => t + (o.prezzoCentesimi ?? 0), 0);
+        expect(p.perStato.map((x: { stato: string }) => x.stato)).toEqual(['bozza', 'inApprovazione', 'approvata', 'inviata']);
+        for (const x of p.perStato as { stato: string; numero: number; valoreCentesimi: number }[]) {
+          expect(x.numero).toBe(conta(x.stato).length);
+          expect(x.valoreCentesimi).toBe(somma(x.stato));
+        }
+        const v = conta('vinta').length;
+        const pe = conta('persa').length;
+        expect(p.successo).toMatchObject({ vinte: v, perse: pe, ritirate: conta('ritirata').length, valoreVinteCentesimi: somma('vinta'), valorePerseCentesimi: somma('persa') });
+        expect(p.successo.tassoNumeroPercento).toBe(Math.round((v / (v + pe)) * 1000) / 10);
+        expect(p.valoriCompleti).toBe(true);
+        // Il TL vede solo l'offerta dove stima, senza euro.
+        const t = (await come('tito', '/api/offerte/pipeline')).body;
+        expect(t.successo).toEqual({ vinte: 0, perse: 1, ritirate: 0, tassoNumeroPercento: 0 });
+        expect(t.valoriCompleti).toBe(false);
+        expect(JSON.stringify(t)).not.toMatch(/valore[A-Z]|Centesimi|tassoValore/);
+        // Filtri anche sulla pipeline.
+        expect((await come('sara', '/api/offerte/pipeline?stato=vinta')).body.aperte.numero).toBe(0);
+      });
+
+      it('Excel e CSV dell\'elenco: prezzi a chi li vede, il TL solo giorni', async () => {
+        const x = await scarica('sara', '/api/offerte?formato=xlsx&stato=chiuse');
+        expect(x.status).toBe(200);
+        expect(x.headers['content-type']).toContain('spreadsheetml');
+        expect(x.headers['content-disposition']).toMatch(/toolpm-offerte-\d{4}-\d{2}-\d{2}\.xlsx/);
+        const libro = await fogli(x.body as Buffer);
+        const foglio = libro.getWorksheet('Offerte')!;
+        const testa = foglio.getRow(5).values as string[];
+        expect(testa).toEqual(expect.arrayContaining(['Numero', 'Cliente', 'Stato', 'Responsabile', 'Esito', 'Giorni', 'Prezzo', 'Margine %']));
+        expect(foglio.getRow(2).getCell(1).text).toMatch(/stato: Vinta, Persa, Ritirata/);
+        const c = await scarica('tito', '/api/offerte?formato=csv');
+        expect(c.status).toBe(200);
+        const csv = (c.body as Buffer).toString('utf8');
+        expect(csv).toContain(offerta.numero);
+        expect(csv).toContain('Persa');
+        // Nessuna colonna di importi ("Prezzo" può comparire solo come motivo di perdita).
+        const colonne = csv.split('\r\n').find((r) => r.startsWith('Numero;'))!;
+        expect(colonne).not.toMatch(VIETATI_EURO);
+        expect(colonne.split(';')).toHaveLength(12);
+      });
+
+      it('Excel della stima: costi e margine al responsabile e ai PMSenior, solo giorni al TL', async () => {
+        const url = `/api/offerte/${offerta._id}/revisioni/2/esporta?formato=xlsx`;
+        const s = await scarica('sara', url);
+        expect(s.status).toBe(200);
+        expect(s.headers['content-disposition']).toContain(`stima-${offerta.numero}-rev2`);
+        const libro = await fogli(s.body as Buffer);
+        expect(libro.worksheets.map((w) => w.name)).toEqual(['Stima', 'Per ruolo', 'Prezzo e margine']);
+        const t = await scarica('tito', url);
+        expect(t.status).toBe(200);
+        const testo = await testoXlsx(t.body as Buffer);
+        expect(testo).not.toMatch(VIETATI_EURO);
+        expect(testo).toContain('Con contingenza');
+        expect((await scarica('paola', `/api/offerte/${offerta._id}/revisioni/2/esporta?formato=pdf`)).status).toBe(400);
+      });
+
+      it('documento d\'offerta in Word: dalla revisione inviata, senza costi né margini; non al TL né da una bozza', async () => {
+        const w = await scarica('paola', `/api/offerte/${offerta._id}/revisioni/2/esporta?formato=docx`);
+        expect(w.status).toBe(200);
+        expect(w.headers['content-type']).toContain('wordprocessingml');
+        expect(w.headers['content-disposition']).toContain(`${offerta.numero}-rev2.docx`);
+        const xml = await (await JSZip.loadAsync(w.body as Buffer)).file('word/document.xml')!.async('string');
+        expect(xml).toContain(`Offerta ${offerta.numero}`);
+        expect(xml).toContain('Portale S.r.l.');
+        expect(xml).toContain('30.000,00 €');
+        for (const v of ['osto', 'argine', '19.852,80', '19.360,00']) expect(xml).not.toContain(v);
+        expect((await scarica('tito', `/api/offerte/${offerta._id}/revisioni/2/esporta?formato=docx`)).status).toBe(403);
+        const bozza = ((await come('sara', '/api/offerte?stato=bozza')).body as { _id: string }[])[0];
+        expect((await scarica('sara', `/api/offerte/${bozza._id}/revisioni/1/esporta?formato=docx`)).status).toBe(409);
       });
     });
 
