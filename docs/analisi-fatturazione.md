@@ -105,7 +105,7 @@ Il ricavo maturato si calcola per accordo a una data D e si somma sul progetto; 
 - Canone: M = Σ per periodo c × giorni trascorsi / giorni del periodo
 - Da emettere = max(M − F, 0); Anticipato = max(F − M, 0)
 
-P = prezzo dell'accordo; a(D) = avanzamento del progetto alla data D (percentuale di completamento, da confermare tra le decisioni); t = tariffa di vendita giornaliera; c = canone del periodo; F = fatturato fino a D. Le ore contano solo se approvate e del progetto (o delle attività dell'accordo). Importi in centesimi, arrotondati al centesimo per riga.
+P = prezzo dell'accordo; a(D) = avanzamento del progetto alla data D (percentuale di completamento inserita dal PM, decisione 2); t = tariffa di vendita giornaliera; c = canone del periodo; F = fatturato fino a D. Le ore contano solo se approvate e del progetto (o delle attività dell'accordo). Importi in centesimi, arrotondati al centesimo per riga.
 
 **Esempio.** "Portale ordini", a corpo 30.000 €, con tre rate: 30% alla firma, 40% il 31 marzo, 30% legata alla milestone di progetto "Collaudo". Il progetto ha anche due rilasci intermedi, che non fanno fatturare nulla.
 
