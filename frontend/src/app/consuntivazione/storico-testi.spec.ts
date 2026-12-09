@@ -15,4 +15,13 @@ describe('testi dello storico', () => {
     expect(descriviModifica(null, { descrizione: 'Trasferta' })).toBe('descrizione: Trasferta');
     expect(descriviModifica({ minuti: 120, nota: null }, { minuti: 90, nota: null })).toBe('ore: 2:00 → 1:30');
   });
+
+  it('offerte: stati, percentuali e prezzi', () => {
+    expect(descriviModifica({ stato: 'approvata' }, { stato: 'inviata', revisione: 2 })).toBe('stato: Approvata → Inviata; revisione: 2');
+    expect(descriviModifica({ stato: 'inviata' }, { stato: 'persa', motivo: 'Prezzo' })).toBe('stato: Inviata → Persa; motivo: Prezzo');
+    expect(descriviModifica({ scontoPercento: 0, prezzoACorpoCentesimi: null }, { scontoPercento: 5, prezzoACorpoCentesimi: 3000000 })).toBe(
+      'sconto: 0% → 5%; prezzo a corpo: — → 30.000,00 €',
+    );
+    expect(valore('marginePercento', 37.1)).toBe('37,1%');
+  });
 });

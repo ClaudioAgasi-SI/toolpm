@@ -296,12 +296,15 @@ Chi scrive nello storico (`AuditService.registra` nella stessa transazione della
 | `attivita` | `creazione`, `modifica`, `assegnazioni` |
 | `tipologie_costo` | `creazione`, `modifica` |
 | `tariffe_standard`, `tariffe_personalizzate` | `creazione`, `modifica`, `cancellazione` |
+| `listino_vendita` (fase 5) | `creazione`, `modifica`, `cancellazione` |
+| `offerte` (fase 5) | `creazione`, `modifica` (testata), `stato: <nuovo stato>` (con revisione, prezzo e margine, nota o motivo), `progetto` (progetto creato dall'offerta vinta) |
+| `offerte_revisioni` (fase 5) | `modifica` della stima: giorni, gruppi, contingenza, sconto, prezzo a corpo, condizioni |
 
 La funzione `differenze(prima, dopo, tolti)` di `audit.service.ts` tiene i soli campi cambiati. Le percentuali di completamento hanno già il loro storico (`avanzamenti`).
 
 | Metodo | Percorso | Permesso | Note |
 |---|---|---|---|
-| GET | `/storico?collezione=&documento=&riga=&operazione=&utente=&da=&a=&limite=` | `consultareStorico` (controller e PMSenior) | Voci dalla più recente (predefinite 200, al massimo 1000; `troncato`), con `nomeUtente` e `documento` leggibile (risorsa e giorno, codice del progetto, progetto › attività, codice della tipologia, nome del mese) |
+| GET | `/storico?collezione=&documento=&riga=&operazione=&utente=&da=&a=&limite=` | `consultareStorico` (controller e PMSenior) | Voci dalla più recente (predefinite 200, al massimo 1000; `troncato`), con `nomeUtente` e `documento` leggibile (risorsa e giorno, codice del progetto, progetto › attività, codice della tipologia, nome del mese; dalla fase 5 "ruolo · cliente · dal" per il listino, numero dell'offerta e "OFF-… rev n" per le stime) |
 | GET | `/storico/riga/:rigaId` | accesso | Cronologia di una riga di consuntivo, dalla più vecchia, per la risorsa, gli approvatori del progetto, controller e PMSenior; delle voci su più righe resta l'elemento della riga; i `ricalcolo` (con importi) solo a controller, PMSenior e PM del progetto. 404 se la riga non esiste, 403 per gli altri |
 
 ## Modulo Consuntivazione: report (fase 4)

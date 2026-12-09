@@ -222,6 +222,7 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
       expect((await come('paola', `/api/offerte/listino?ruolo=${ruolo.svil.toHexString()}`)).body).toHaveLength(3);
       const storico = await db.collection('audit_log').find({ collezione: 'listino_vendita', documentoId: id }).toArray();
       expect(storico.map((v) => v.operazione as string).sort((a, b) => a.localeCompare(b))).toEqual(['creazione', 'modifica']);
+      expect(storico.find((v) => v.operazione === 'modifica')).toMatchObject({ prima: { centesimiGiorno: 42000 }, dopo: { centesimiGiorno: 43000 } });
     });
 
     it('tariffe applicabili alla data: cliente, poi standard; costo giornaliero a chi legge il listino', async () => {
@@ -571,6 +572,17 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
           'stato: persa',
         ]);
         expect(voci.find((v) => v.operazione === 'stato: bozza')?.dopo).toMatchObject({ motivo: 'Prezzo troppo basso' });
+      });
+
+      it('la pagina Storico mostra offerte e stime col numero (controller e PMSenior)', async () => {
+        const r = await come('carlo', `/api/consuntivazione/storico?documento=${offerta._id}`);
+        expect(r.status).toBe(200);
+        const voci = r.body.voci as { collezione: string; documento: string; operazione: string }[];
+        expect(voci.length).toBeGreaterThan(10);
+        expect(new Set(voci.map((v) => v.documento))).toEqual(new Set([offerta.numero]));
+        const stime = (await come('sara', '/api/consuntivazione/storico?collezione=offerte_revisioni')).body.voci as { documento: string }[];
+        expect(stime.some((v) => v.documento === `${offerta.numero} rev 1`)).toBe(true);
+        expect((await come('tito', '/api/consuntivazione/storico?collezione=offerte')).status).toBe(403);
       });
     });
 

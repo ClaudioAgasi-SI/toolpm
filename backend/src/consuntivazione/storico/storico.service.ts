@@ -153,7 +153,34 @@ export class StoricoService {
     for (const t of tipologie) mappa.set(`tipologie_costo|${String(t._id)}`, t.codice);
     for (const v of voci) if (v.collezione === 'periodi') mappa.set(`periodi|${v.documentoId}`, nomeMese(v.documentoId));
     await this.etichetteListino(voci, mappa, giorno);
+    await this.etichetteOfferte(voci, mappa);
     return mappa;
+  }
+
+  /** Offerte e loro revisioni (fase 5, F6): "OFF-2026-0001" e "OFF-2026-0001 rev 2". */
+  private async etichetteOfferte(voci: Voce[], mappa: Map<string, string>) {
+    const ids = (c: string) =>
+      [...new Set(voci.filter((v) => v.collezione === c).map((v) => v.documentoId))]
+        .filter((x) => mongoose.isValidObjectId(x))
+        .map((x) => new mongoose.Types.ObjectId(x));
+    const idsOfferte = ids('offerte');
+    const idsRevisioni = ids('offerte_revisioni');
+    if (!idsOfferte.length && !idsRevisioni.length) return;
+    const db = this.voci.db;
+    const revisioni = await db
+      .collection<{ _id: Id; offertaId: Id; numero: number }>('offerte_revisioni')
+      .find({ _id: { $in: idsRevisioni } }, { projection: { offertaId: 1, numero: 1 } })
+      .toArray();
+    const offerte = await db
+      .collection<{ _id: Id; numero: string }>('offerte')
+      .find({ _id: { $in: [...idsOfferte, ...revisioni.map((r) => r.offertaId)] } }, { projection: { numero: 1 } })
+      .toArray();
+    const numeri = new Map(offerte.map((o) => [String(o._id), o.numero]));
+    for (const id of idsOfferte) {
+      const n = numeri.get(String(id));
+      if (n) mappa.set(`offerte|${String(id)}`, n);
+    }
+    for (const r of revisioni) mappa.set(`offerte_revisioni|${String(r._id)}`, `${numeri.get(String(r.offertaId)) ?? '?'} rev ${r.numero}`);
   }
 
   /** Tariffe di vendita (fase 5, F1): "ruolo · cliente o standard · dal"; per le cancellate si usa la fotografia "prima". */

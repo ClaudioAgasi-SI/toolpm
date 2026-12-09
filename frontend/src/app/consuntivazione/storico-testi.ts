@@ -18,6 +18,15 @@ export const NOMI_OPERAZIONE: Record<string, string> = {
   stato: 'Cambio di stato',
   approvatori: 'Approvatori',
   assegnazioni: 'Risorse assegnate',
+  // Offerte (fase 5)
+  'stato: inApprovazione': 'Offerta in approvazione',
+  'stato: bozza': 'Offerta tornata in bozza',
+  'stato: approvata': 'Offerta approvata',
+  'stato: inviata': 'Offerta inviata',
+  'stato: vinta': 'Offerta vinta',
+  'stato: persa': 'Offerta persa',
+  'stato: ritirata': 'Offerta ritirata',
+  progetto: 'Progetto creato dall\'offerta',
 };
 
 /** Nomi delle collection dello storico. */
@@ -30,7 +39,21 @@ export const NOMI_COLLEZIONE: Record<string, string> = {
   tariffe_standard: 'Tariffa standard',
   tariffe_personalizzate: 'Tariffa personalizzata',
   listino_vendita: 'Tariffa di vendita',
+  offerte: 'Offerta',
+  offerte_revisioni: 'Stima dell\'offerta',
 };
+
+/** Stati delle offerte che non hanno un nome tra quelli delle righe di consuntivo. */
+const STATI_OFFERTA: Record<string, string> = {
+  inApprovazione: 'In approvazione',
+  vinta: 'Vinta',
+  persa: 'Persa',
+  ritirata: 'Ritirata',
+};
+
+/** Campi in euro (centesimi) e in percentuale. */
+const IN_EURO = new Set(['costo', 'prezzoCentesimi', 'prezzoACorpoCentesimi']);
+const IN_PERCENTO = new Set(['contingenzaPercento', 'scontoPercento', 'marginePercento']);
 
 const NOMI_CAMPO: Record<string, string> = {
   minuti: 'ore',
@@ -47,6 +70,22 @@ const NOMI_CAMPO: Record<string, string> = {
   risorseAssegnateIds: 'risorse assegnate',
   approvatori: 'approvatori',
   rifiuto: 'rifiuto',
+  giorni: 'giorni',
+  gruppi: 'gruppi',
+  contingenzaPercento: 'contingenza',
+  scontoPercento: 'sconto',
+  prezzoACorpoCentesimi: 'prezzo a corpo',
+  prezzoCentesimi: 'prezzo',
+  marginePercento: 'margine',
+  condizioni: 'condizioni',
+  motivo: 'motivo',
+  revisione: 'revisione',
+  copiaDi: 'copia della revisione',
+  inviataIl: 'inviata il',
+  numero: 'numero',
+  tipo: 'tipo',
+  codice: 'codice',
+  data: 'data',
 };
 
 const NASCOSTI = new Set(['_id', 'tariffaId', 'progettoId', 'attivitaId', 'fonte', 'ruoloId', 'risorsaId', 'tipologiaId', 'clienteId']);
@@ -55,11 +94,13 @@ const NASCOSTI = new Set(['_id', 'tariffaId', 'progettoId', 'attivitaId', 'fonte
 export function valore(campo: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (campo === 'minuti' && typeof v === 'number') return scriviOre(v) || '0:00';
-  if ((campo === 'centesimiOra' || campo === 'centesimiGiorno' || campo === 'costo') && typeof v === 'number') {
+  if (IN_PERCENTO.has(campo) && typeof v === 'number') return `${v.toLocaleString('it-IT')}%`;
+  if ((campo === 'centesimiOra' || campo === 'centesimiGiorno' || IN_EURO.has(campo)) && typeof v === 'number') {
     const unita = campo === 'centesimiOra' ? '/h' : campo === 'centesimiGiorno' ? '/gg' : '';
     return `${(v / 100).toLocaleString('it-IT', { minimumFractionDigits: 2 })} €${unita}`;
   }
   if (campo === 'stato' && typeof v === 'string' && v in NOMI_STATO) return NOMI_STATO[v as StatoRiga];
+  if (campo === 'stato' && typeof v === 'string' && v in STATI_OFFERTA) return STATI_OFFERTA[v];
   if (campo === 'rifiuto' && typeof v === 'object') return `“${(v as { motivazione?: string }).motivazione ?? ''}”`;
   if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? 'elemento' : 'elementi'}`;
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleDateString('it-IT');

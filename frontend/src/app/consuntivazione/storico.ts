@@ -40,7 +40,7 @@ import { descriviModifica, NOMI_COLLEZIONE, NOMI_OPERAZIONE, quando, valore } fr
         <button type="button" (click)="carica()">Aggiorna</button>
       </div>
     </header>
-    <p class="tenue">Ogni modifica a consuntivi, mesi, progetti, attività, tipologie e tariffe, con chi l'ha fatta. Lo storico non si modifica né si cancella.</p>
+    <p class="tenue">Ogni modifica a consuntivi, mesi, progetti, attività, tipologie, tariffe, listino di vendita e offerte, con chi l'ha fatta. Lo storico non si modifica né si cancella.</p>
     @if (errore()) {
       <p class="errore">{{ errore() }}</p>
     }

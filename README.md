@@ -8,7 +8,7 @@ Il prodotto è diviso in **sezioni**; ognuna ha le proprie pagine (sotto `/<sezi
 | Pianificatore risorse allocate — allocazione delle persone sui progetti nel tempo, in base a skill, importanza strategica e probabilità di allocazione | `/pianificatore` | `/api/pianificatore/...` | disponibile |
 | Anagrafiche — dati comuni a tutte le sezioni: progetti con attività e approvatori, risorse, clienti, centri di costo, ruoli, utenti | `/comuni` | `/api/comuni/...`, `/api/utenti` | disponibile (fase 1) |
 | Consuntivazione costi di progetto — ore lavorate, tipologie di costo, tariffe, costo del personale per progetto | `/consuntivazione` | `/api/consuntivazione/...` | fasi 2 e 3 completate ([piano-fase2.md](docs/piano-fase2.md), [piano-fase3.md](docs/piano-fase3.md)): ore, costi, invio, approvazioni, chiusura dei mesi, storico; fase 4 completata ([piano-fase4.md](docs/piano-fase4.md)): scheda costi del progetto, indicatori EVM e andamento giornaliero, report dei costi, pianificato e consuntivato, esportazioni in Excel e CSV; guida in [consuntivazione.md](docs/consuntivazione.md), analisi in [analisi-consuntivazione.md](docs/analisi-consuntivazione.md) |
-| Offerte e preventivi — stima per ruolo, costo, prezzo e margine, approvazione, esito, progetto dall'offerta vinta | `/offerte` | `/api/offerte/...` | analisi confermata ([analisi-offerte.md](docs/analisi-offerte.md)); fase 5 in corso ([piano-fase5.md](docs/piano-fase5.md)) |
+| Offerte e preventivi — stima per ruolo, costo, prezzo e margine, approvazione, esito, progetto dall'offerta vinta | `/offerte` | `/api/offerte/...` | fase 5 completata ([piano-fase5.md](docs/piano-fase5.md)): listino di vendita, offerte con stima per ruolo, revisioni e approvazione del PMSenior, invio ed esito, progetto dall'offerta vinta, elenco con pipeline, esportazioni in Excel, CSV e Word; guida in [offerte.md](docs/offerte.md), analisi in [analisi-offerte.md](docs/analisi-offerte.md) |
 
 Si entra con email e password; ogni utente vede e modifica solo ciò che il suo profilo (TL, PM, PMSenior) e i suoi ruoli (risorsa, controller, admin) consentono.
 
@@ -17,7 +17,7 @@ Si entra con email e password; ogni utente vede e modifica solo ciò che il suo 
 - **db/** — dati di esempio delle collection (`skills`, `rate`, `certificazioni`, `risorse`)
 - **migrazione/** — file della migrazione dei dati del Pianificatore (esclusi da Git, vedi [migrazione-dati.md](docs/migrazione-dati.md))
 - **docker-compose.yml** — avvio di frontend e backend su Docker Desktop
-- **docs/** — documentazione tecnica: [indice](docs/README.md), [architettura](docs/architettura.md), [frontend](docs/frontend.md), [backend](docs/backend.md), [database](docs/database.md), [piani delle fasi 1](docs/piano-fase1.md), [2](docs/piano-fase2.md) e [3](docs/piano-fase3.md), [guida della Consuntivazione](docs/consuntivazione.md)
+- **docs/** — documentazione tecnica: [indice](docs/README.md), [architettura](docs/architettura.md), [frontend](docs/frontend.md), [backend](docs/backend.md), [database](docs/database.md), [piani delle fasi 1](docs/piano-fase1.md), [2](docs/piano-fase2.md), [3](docs/piano-fase3.md), [4](docs/piano-fase4.md) e [5](docs/piano-fase5.md), guide della [Consuntivazione](docs/consuntivazione.md) e delle [Offerte](docs/offerte.md)
 
 ## Avvio con Docker Desktop
 

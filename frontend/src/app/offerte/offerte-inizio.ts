@@ -5,32 +5,25 @@ import { SessioneService } from '../core/sessione.service';
 interface Voce {
   titolo: string;
   descrizione: string;
-  /** Pagina già disponibile; senza percorso la funzione è ancora in preparazione. */
-  percorso?: string;
+  percorso: string;
+  /** Parametri dell'indirizzo (per esempio un filtro già scelto). */
+  parametri?: Record<string, string>;
 }
 
 /**
- * Pagina iniziale della sezione Offerte e preventivi (fase 5, blocco F0): mostra a ciascuno le funzioni
- * che lo riguardano; arrivano con i blocchi F1–F5 del piano.
+ * Pagina iniziale della sezione Offerte e preventivi (fase 5): mostra a ciascuno le funzioni che lo riguardano.
  */
 @Component({
   selector: 'app-offerte-inizio',
   imports: [RouterLink],
   template: `
     <h1>Offerte e preventivi</h1>
-    <p class="sottotitolo">La sezione arriva un po' alla volta con i rilasci della fase 5; le funzioni in preparazione sono segnate.</p>
+    <p class="sottotitolo">Stime, offerte ai clienti, approvazioni e pipeline commerciale. La guida è in <code>docs/offerte.md</code>.</p>
     <ul class="voci">
       @for (v of voci(); track v.titolo) {
         <li>
-          @if (v.percorso) {
-            <a [routerLink]="v.percorso"><strong>{{ v.titolo }}</strong></a>
-          } @else {
-            <strong>{{ v.titolo }}</strong>
-          }
+          <a [routerLink]="v.percorso" [queryParams]="v.parametri"><strong>{{ v.titolo }}</strong></a>
           <span>{{ v.descrizione }}</span>
-          @if (!v.percorso) {
-            <em>In preparazione</em>
-          }
         </li>
       }
     </ul>
@@ -40,14 +33,12 @@ interface Voce {
     .voci { list-style: none; padding: 0; display: grid; gap: 0.75rem; max-width: 720px; }
     .voci li {
       display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 0.25rem 1rem;
+      gap: 0.25rem;
       padding: 0.75rem 1rem;
       border: 1px solid #d5dbe7;
       border-radius: 8px;
       background: #fff;
-      span { grid-column: 1; color: #5a6478; }
-      em { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: #8a93a6; font-style: normal; font-size: 0.85rem; }
+      span { color: #5a6478; }
     }
   `,
 })
@@ -59,8 +50,10 @@ export class OfferteInizio {
     voci.push({
       titolo: 'Offerte',
       descrizione: this.sessione.puo('creareOfferte')
-        ? 'Nuova offerta, stima per ruolo con costo, prezzo e margine, approvazione, invio ed esito.'
-        : 'Le offerte su cui sei invitato a stimare i giorni.',
+        ? 'Nuova offerta, stima per ruolo con costo, prezzo e margine, approvazione, invio, esito e progetto.'
+        : this.sessione.puo('vedereListino')
+          ? 'Tutte le offerte con costi, prezzi e margini, in sola lettura.'
+          : 'Le offerte su cui sei invitato a stimare i giorni.',
       percorso: 'elenco',
     });
     if (this.sessione.puo('vedereListino')) {
@@ -70,7 +63,12 @@ export class OfferteInizio {
         percorso: 'listino',
       });
     }
-    voci.push({ titolo: 'Pipeline', descrizione: 'Valore delle offerte aperte per stato, offerte in scadenza e tasso di successo.' });
+    voci.push({
+      titolo: 'Pipeline',
+      descrizione: 'Valore delle offerte aperte per stato, offerte in scadenza e tasso di successo, sopra l\'elenco delle offerte.',
+      percorso: 'elenco',
+      parametri: { stato: 'aperte' },
+    });
     return voci;
   });
 }

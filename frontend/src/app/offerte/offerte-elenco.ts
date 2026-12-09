@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, debounceTime, forkJoin } from 'rxjs';
 import { ComuniApiService } from '../comuni/comuni-api.service';
 import type { VoceAnagrafica } from '../comuni/modelli';
@@ -217,6 +217,7 @@ export class OfferteElenco {
   private readonly api = inject(OfferteApiService);
   private readonly comuni = inject(ComuniApiService);
   private readonly sessione = inject(SessioneService);
+  private readonly rotta = inject(ActivatedRoute);
 
   protected readonly euro = euro;
   protected readonly giorniTesto = giorniTesto;
@@ -250,6 +251,12 @@ export class OfferteElenco {
     this.comuni.voci('clienti').subscribe({ next: (c) => this.clienti.set(c), error: errore });
     this.api.persone().subscribe({ next: (p) => this.persone.set(p), error: errore });
     this.scrive.pipe(debounceTime(400)).subscribe(() => this.carica());
+    // Filtri già scelti nell'indirizzo (per esempio ?stato=aperte dalla pagina iniziale).
+    const q = this.rotta.snapshot.queryParamMap;
+    for (const k of Object.keys(FILTRI_VUOTI) as (keyof FiltriElenco)[]) {
+      const v = q.get(k);
+      if (v) this.f[k] = v;
+    }
     this.carica();
   }
 
