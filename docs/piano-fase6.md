@@ -1,0 +1,139 @@
+# ToolPM — Piano della fase 6: Fatturazione e SAL
+
+09/12/2026 · proposto, da confermare. Documento su Claude: <https://claude.ai/artifact/QqWnW3Vid5uajE8i2zbJEm> (questa è la copia nel repository).
+
+Piano di lavoro per la sezione **Fatturazione e SAL**, come descritta in [analisi-fatturazione.md](analisi-fatturazione.md) con le quindici decisioni confermate il 09/12/2026. Si lavora come nelle fasi precedenti: un blocco alla volta, prova sul PC e ok prima del successivo.
+
+## Avanzamento
+
+| Blocco | Stato | Note |
+| --- | --- | --- |
+| G0 — Preparazione | Da fare | |
+| G1 — Milestone di progetto | Da fare | |
+| G2 — Piano di fatturazione | Da fare | |
+| G3 — Rate: ciclo e Da fatturare | Da fare | |
+| G4 — Consuntivo mensile e ricavo maturato | Da fare | |
+| G5 — SAL per il cliente | Da fare | |
+| G6 — Previsione ed esportazioni | Da fare | |
+| G7 — Test e documentazione | Da fare | |
+
+## Obiettivo e punto di partenza
+
+Alla fine della fase ogni progetto ha milestone di progetto e piano di fatturazione separati; le rate passano da sole a "da fatturare"; chi può segna le fatture emesse; a fine mese c'è il ricavo maturato; il PM produce il SAL in Word; la previsione mostra 12 mesi avanti.
+
+| Cosa serve | Dove c'è già | Come si usa |
+| --- | --- | --- |
+| Ore approvate e mesi chiusi | Consuntivazione › Periodi (`periodi.service.ts`: `chiudi`, `riapri`) | La chiusura del mese crea le rate dei consuntivi e salva il maturato; la riapertura li toglie |
+| Avanzamento | `percentualeCompletamento` di progetti e attività (EVM) | Maturato a corpo e avanzamento proposto nel SAL |
+| Tariffe di vendita | Listino e tariffe fotografate nelle offerte (fase 5) | Accordi a consuntivo e pacchetti |
+| Ore pianificate | Report "Pianificato" della fase 4 (`pianificato-report.service.ts`, allocazioni pesate per probabilità) | Previsione dei consuntivi futuri |
+| Progetto dall'offerta | `creaProgetto` delle Offerte (fase 5) | Crea anche la bozza del piano |
+| Lavori programmati | `@nestjs/schedule`, già usato dall'EVM giornaliero | Rate che maturano per data, rate dei canoni |
+| File | Motore di esportazione (Excel, CSV) e libreria `docx` (fase 5) | Da fatturare, maturato, previsione, rendiconto, SAL in Word |
+| Storico e permessi | `AuditService`, regole pure in `regole.ts` | Ogni modifica di milestone, piani, rate e SAL |
+
+Nuovi: il modulo `src/fatturazione/`, la sezione frontend `app/fatturazione/`, la linguetta Milestone nella scheda del progetto, la migrazione `012-fatturazione`.
+
+## Scelte tecniche da confermare
+
+| # | Questione | Proposta |
+| --- | --- | --- |
+| T1 | Nome della collection delle rate | `rate_fatturazione`: il nome `rate` è già usato dal Pianificatore per le scale di probabilità |
+| T2 | Quando una rata "a data" diventa da fatturare, e quando nascono le rate dei canoni | Un lavoro ogni notte alle 2:30 (come l'EVM) e uno all'avvio del backend; in più un controllo a ogni salvataggio del piano |
+| T3 | Collegamento con la chiusura del mese | La Consuntivazione avvisa la Fatturazione dentro la stessa transazione di chiusura e riapertura; un piccolo registro di "ascoltatori" evita che i due moduli dipendano l'uno dall'altro |
+| T4 | Previsione dei consuntivi futuri | Riuso del calcolo del report "Pianificato" della fase 4 (giornate per progetto, ruolo e mese, pesate per probabilità) |
+| T5 | Grafico della previsione | Barre in SVG fatte a mano come il grafico dell'andamento EVM, senza librerie nuove |
+
+## Ordine dei blocchi
+
+Si procede da G0 a G7 in quest'ordine. G0 prepara tutto; G1 (milestone) e G2 (piano) alimentano G3 (rate); da G3 dipendono G5 (SAL, che usa anche le milestone di G1) e G4 (maturato); G6 (previsione) segue G4; G7 chiude la fase.
+
+## Blocchi di lavoro
+
+### G0 — Preparazione
+
+- Migrazione `012-fatturazione`: collection `milestone_progetto`, `piani_fatturazione`, `rate_fatturazione`, `sal`, `maturato_mensile` con validatori e indici; parametro `fatturazione` (soglia dei pacchetti 80%, mesi dei canoni 12).
+- Permessi: globale `vedereFatturazione`; per progetto `gestisceFatturazione`, `segnaFatturato`, `vedeEuroFatturazione`, milestone (PM del progetto e PMSenior), commerciale sui progetti dei suoi clienti; con test.
+- Modulo vuoto `/api/fatturazione`, sezione **Fatturazione** nel menu con la pagina iniziale.
+
+**Fatto quando:** la migrazione gira sul PC, la sezione compare a chi la deve vedere, i test dei permessi passano.
+
+### G1 — Milestone di progetto
+
+- Milestone con nome, descrizione, attività, data prevista; raggiunta con data effettiva; annullata.
+- Linguetta **Milestone** nella scheda del progetto, con quelle in ritardo evidenziate; storico.
+
+**Fatto quando:** il PM pianifica e segna le milestone del suo progetto; il TL le legge; nessun altro le modifica.
+
+### G2 — Piano di fatturazione
+
+- Piano con accordi nelle quattro modalità: a corpo con le sue rate (percentuale o importo, data, condizione, legame facoltativo a milestone o SAL), consuntivo con tariffe e tetto, pacchetto con giornate e consumo, canone con periodicità.
+- Bozza e conferma (somma delle rate = valore); salvataggio con `versione`.
+- Rate dei canoni generate 12 mesi avanti, da togliere una per una o chiudendo il canone.
+- Piano in bozza creato dall'offerta vinta, con l'accordo del tipo dell'offerta.
+- Pagina del piano, raggiungibile anche dalla scheda del progetto; importi tolti a chi non li vede.
+
+**Fatto quando:** dall'offerta "Portale ordini" nasce la bozza del piano; il PM la divide in tre rate e la conferma; un canone mensile genera 12 rate e se ne tolgono le ultime tre.
+
+### G3 — Rate: ciclo e Da fatturare
+
+- Passaggio a "da fatturare" per data (lavoro notturno e all'avvio), per via libera, per milestone raggiunta o SAL approvato se legata.
+- Fatturata (data, numero, importo, nota), anche più rate insieme; storno; annullamento con motivo.
+- Pagina **Da fatturare** con filtri e selezione multipla; Excel e CSV.
+
+**Fatto quando:** una rata a data passa da sola il giorno giusto; quella legata a "Collaudo" aspetta la milestone; controller, PMSenior e PM del progetto la segnano fatturata, un altro PM no.
+
+### G4 — Consuntivo mensile e ricavo maturato
+
+- Calcoli puri con test: maturato a corpo, consuntivo, pacchetto, canone; da emettere e anticipato.
+- Alla chiusura del mese: rata del consuntivo con il dettaglio per ruolo, consumo dei pacchetti con gli avvisi, SAL interno salvato. Alla riapertura si tolgono e si rifanno alla nuova chiusura.
+- Pagina **Ricavo maturato** per progetto, cliente, centro di costo; numeri della fatturazione nella scheda costi del progetto; rendiconto mensile in Excel.
+
+**Fatto quando:** l'esempio dell'analisi torna al centesimo (gennaio 3.000 € anticipati, febbraio 7.500 € da emettere); chiudendo un mese nasce la rata del consuntivo da 9.110 €.
+
+### G5 — SAL per il cliente
+
+- SAL del progetto con avanzamento per attività (proposto, correggibile), milestone raggiunte e prossime, importi facoltativi.
+- Ciclo bozza, inviato, approvato, contestato e nuovo SAL; l'approvazione sblocca le sole rate legate.
+- SAL in Word senza costi né margini.
+
+**Fatto quando:** il Word si apre e non contiene costi; un SAL approvato non tocca le rate non legate.
+
+### G6 — Previsione ed esportazioni
+
+- Previsione di 12 mesi: rate per data, consuntivi dalle allocazioni del Pianificatore (o dalla media di 3 mesi), canoni; fatturato registrato dei 12 mesi passati.
+- Pagina con grafico a barre di 24 mesi e tabella per progetto, cliente, centro di costo; Excel e CSV.
+
+**Fatto quando:** i totali del grafico coincidono con quelli della tabella e del file.
+
+### G7 — Test e documentazione
+
+- Prova completa nel browser, dal progetto con milestone alla fattura segnata, al maturato e alla previsione; il TL non vede mai importi.
+- Guida `docs/fatturazione.md`; documentazione di backend, frontend, database e architettura.
+
+**Fatto quando:** passano tutte le prove, comprese quelle delle fasi precedenti.
+
+## Criteri di completamento
+
+- [ ] Milestone di progetto e rate si pianificano separatamente; una rata si lega a una milestone o a un SAL solo se lo si sceglie.
+- [ ] Il piano nasce dall'offerta vinta e si conferma solo se le rate fanno il valore dell'accordo.
+- [ ] Le rate a data e quelle dei canoni maturano da sole; le rate future di un canone si tolgono.
+- [ ] Chiudendo un mese nascono le rate dei consuntivi e il SAL interno; riaprendolo si tolgono.
+- [ ] Controller, PMSenior e PM del progetto segnano le fatture emesse; nessun altro.
+- [ ] Il ricavo maturato dell'esempio "Portale ordini" torna al centesimo.
+- [ ] Il SAL in Word si apre e non contiene costi né margini.
+- [ ] La previsione mostra 24 mesi e i suoi totali coincidono con tabella e file.
+- [ ] Il TL non vede importi in nessuna pagina, risposta o file della fatturazione.
+- [ ] Ogni modifica di milestone, piani, rate e SAL è nello Storico.
+- [ ] Documentazione in `docs/` e prove nel browser aggiornate; `docker compose` sul PC con la migrazione 012.
+
+## Rischi
+
+| Rischio | Effetto | Come si contiene |
+| --- | --- | --- |
+| La chiusura del mese diventa più lenta o fallisce per un errore della fatturazione | Il controller non riesce a chiudere | Calcoli puri e testati; transazione unica con messaggio chiaro; prova di prestazioni con un anno di ore come nella fase 4 |
+| Il lavoro notturno non gira (backend spento di notte sul PC) | Rate a data o canoni in ritardo | Lo stesso controllo gira all'avvio del backend e a ogni salvataggio del piano |
+| Arrotondamenti tra giornate, tariffe e percentuali | Centesimi di differenza tra maturato, rate e file | Importi in centesimi, arrotondamento per riga, test sull'esempio dell'analisi |
+| Rate dei canoni modificate dopo la fatturazione | Rate fatturate cambiate per errore | Si rigenerano solo le rate future non ancora fatturate né annullate |
+| Due persone segnano la stessa rata | Fattura registrata due volte | Aggiornamento condizionato sullo stato atteso, come per le offerte: il secondo riceve 409 |
+| Percentuale di completamento non aggiornata dal PM | Maturato a corpo sbagliato | La pagina del maturato mostra la data dell'ultimo aggiornamento dell'avanzamento e segnala quelli più vecchi di un mese |
