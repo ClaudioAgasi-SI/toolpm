@@ -68,6 +68,11 @@ export class SchedaProgetto {
     return d ? new Date(d).toLocaleDateString('it-IT', { timeZone: 'UTC' }) : '—';
   }
 
+  /** Margine previsto dell'offerta, con un decimale ("37,1%"). */
+  protected percentoOfferta(p: number) {
+    return `${p.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  }
+
   /** Larghezza della barra del consuntivato rispetto alla stima (al massimo 100). */
   protected barra(fatto: number | null | undefined, stima: number | null | undefined) {
     const q = quota(fatto, stima);

@@ -143,4 +143,28 @@ export class OfferteController {
   esito(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
     return this.service.esito(u, id, body);
   }
+
+  // ---- Dall'offerta vinta al progetto (F4) ----
+
+  @Get(':id/progetto')
+  @Permesso('vedereOfferte')
+  @ApiOperation({
+    summary: 'Anteprima del progetto da creare dall\'offerta vinta (responsabile o PMSenior)',
+    description: 'Codice proposto libero, titolo, descrizione, cliente, centro di costo previsto, PM proposto, un\'attività per gruppo con la stima in giorni con contingenza, stime manageriali (giorni con contingenza e costo stimato) dall\'ultima revisione inviata; elenco dei PM possibili. 409 se l\'offerta non è vinta o il progetto esiste già.',
+  })
+  anteprimaProgetto(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string) {
+    return this.service.anteprimaProgetto(u, id);
+  }
+
+  @Post(':id/progetto')
+  @Permesso('vedereOfferte')
+  @ApiOperation({
+    summary: 'Crea il progetto In valutazione dall\'offerta vinta, una volta sola (409 al secondo tentativo)',
+    description: 'Campi dell\'anteprima da correggere: codice, titolo, descrizione, centroCostoId, pmRisorsaId, attivita [{codice, descrizione}] (stesso numero e ordine; le stime restano quelle dell\'offerta). Risponde con il progetto creato e il dettaglio aggiornato dell\'offerta.',
+  })
+  @ApiBody({ schema: { example: { codice: 'PORT-2026-0001', centroCostoId: '6740a1c2e1f0a1b2c3d4e401', pmRisorsaId: '6740a1c2e1f0a1b2c3d4e501', attivita: [{ codice: 'ANALISI', descrizione: 'Analisi' }, { codice: 'SVILUPPO', descrizione: 'Sviluppo' }, { codice: 'COLLAUDO', descrizione: 'Collaudo' }] } } })
+  @ApiConflictResponse({ description: 'Offerta non vinta, progetto già creato o codice già usato' })
+  creaProgetto(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.creaProgetto(u, id, body);
+  }
 }

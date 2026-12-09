@@ -4,7 +4,8 @@ import { permessoRichiesto } from '../core/accesso';
 /**
  * Rotte della sezione Offerte e preventivi (fase 5), montate sotto /offerte.
  * F0: pagina iniziale; F1: listino di vendita (/offerte/listino); F2: elenco (/offerte/elenco), nuova offerta
- * (/offerte/nuova) e pagina dell'offerta con la stima (/offerte/:id, sempre per ultima). Poi ciclo di vita (F3),
+ * (/offerte/nuova) e pagina dell'offerta con la stima (/offerte/:id, sempre per ultima); F4: progetto
+ * dall'offerta vinta (/offerte/:id/progetto). Poi ciclo di vita (F3),
  * progetto (F4), pipeline ed esportazioni (F5).
  */
 export const OFFERTE_ROUTES: Routes = [
@@ -32,6 +33,12 @@ export const OFFERTE_ROUTES: Routes = [
     title: 'Listino di vendita · ToolPM',
     canActivate: [permessoRichiesto('vedereListino')],
     loadComponent: () => import('./listino').then((m) => m.Listino),
+  },
+  {
+    path: ':id/progetto',
+    title: 'Progetto dall\'offerta · ToolPM',
+    canActivate: [permessoRichiesto('vedereOfferte')],
+    loadComponent: () => import('./progetto-da-offerta').then((m) => m.ProgettoDaOfferta),
   },
   {
     path: ':id',

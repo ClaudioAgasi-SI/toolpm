@@ -7,7 +7,7 @@ import { Attivita, Progetto } from '../../comuni/schemi/progetto.schema.js';
 import { Risorsa } from '../../comuni/schemi/risorsa.schema.js';
 import { data as leggiData, idRotta, objectId } from '../../comuni/validazione.js';
 import { PermessiService } from '../../permessi/permessi.service.js';
-import { ePMSenior, type ProgettoPerPermessi, puoVedereReportProgetto, vedeEuroProgetto } from '../../permessi/regole.js';
+import { ePMSenior, type OffertaPerPermessi, type ProgettoPerPermessi, puoVedereReportProgetto, vedeEuroProgetto, vedeOfferta } from '../../permessi/regole.js';
 import { giorniTra, oggiInItalia } from '../consuntivi/regole-giornata.js';
 import { ruoloAllaData } from '../tariffe/risoluzione.js';
 import { TipologiaCosto } from '../tipologie/tipologia-costo.schema.js';
@@ -29,6 +29,8 @@ type ProgettoLetto = ProgettoPerPermessi & {
   percentualeCompletamento: number;
   soloSuAttivita?: boolean;
   stime?: { managerialeGiorni?: number; managerialeCentesimi?: number; definitivaGiorni?: number; definitivaCentesimi?: number };
+  /** Offerta vinta da cui è nato il progetto (fase 5, F4). */
+  offertaId?: Id;
 };
 
 const STATI_PROGETTO = ['inValutazione', 'inCorso', 'chiuso'];
@@ -120,6 +122,31 @@ export class ProgettiReportService {
   }
 
   /** GET /report/progetti/:id?da=&a=&vista=: scheda costi del progetto. */
+  /**
+   * Offerta vinta da cui è nato il progetto (fase 5, blocco F4): numero e, dalla revisione inviata, ricavo
+   * previsto (prezzo), costo stimato e margine previsto. Solo a chi vede gli euro della scheda.
+   */
+  private async offertaDelProgetto(utente: UtenteAutenticato | undefined, p: ProgettoLetto) {
+    if (!p.offertaId) return null;
+    const db = this.progetti.db;
+    const o = await db.collection('offerte').findOne({ _id: p.offertaId }, { projection: { numero: 1, titolo: 1, revisioneCorrente: 1, responsabile: 1, stimatori: 1 } });
+    if (!o) return null;
+    const rev = await db.collection('offerte_revisioni').findOne({ offertaId: o._id, numero: o.revisioneCorrente }, { projection: { numero: 1, totali: 1 } });
+    const t = (rev?.totali ?? {}) as { prezzoCentesimi?: number | null; costoCentesimi?: number | null; margineCentesimi?: number | null; marginePercento?: number | null };
+    return {
+      _id: String(o._id),
+      numero: o.numero as string,
+      titolo: o.titolo as string,
+      // Il PM del progetto può non vedere l'offerta (la vedono responsabile, stimatori, commerciali, PMSenior, controller).
+      visibile: !!utente && vedeOfferta(utente, o as unknown as OffertaPerPermessi),
+      revisione: (rev?.numero as number | undefined) ?? null,
+      ricavoPrevistoCentesimi: t.prezzoCentesimi ?? null,
+      costoStimatoCentesimi: t.costoCentesimi ?? null,
+      marginePrevistoCentesimi: t.margineCentesimi ?? null,
+      marginePrevistoPercento: t.marginePercento ?? null,
+    };
+  }
+
   async scheda(utente: UtenteAutenticato | undefined, idGrezzo: string, query: Record<string, unknown>) {
     this.permessi.verifica(utente, true, 'vedereReport');
     const id = idRotta(idGrezzo);
@@ -209,6 +236,7 @@ export class ProgettiReportService {
       vista,
       calcolatoIl: new Date(),
       vedeEuro: euro,
+      offerta: euro ? await this.offertaDelProgetto(utente, p) : null,
       oreGiorno,
       periodo: { da, a },
       progetto: {

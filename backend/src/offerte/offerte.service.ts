@@ -3,7 +3,9 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import mongoose, { type Connection, type Model } from 'mongoose';
 import { Utente } from '../auth/utente.schema.js';
 import { CentroCosto, Cliente, Ruolo } from '../comuni/schemi/anagrafiche.schema.js';
-import { corpo, data, idRotta, numero, objectId, presente, testo } from '../comuni/validazione.js';
+import { Attivita, Progetto } from '../comuni/schemi/progetto.schema.js';
+import { Risorsa } from '../comuni/schemi/risorsa.schema.js';
+import { codice as leggiCodice, corpo, data, idRotta, numero, objectId, presente, testo } from '../comuni/validazione.js';
 import { AuditService, differenze } from '../infrastruttura/audit.service.js';
 import { ParametriService } from '../infrastruttura/parametri.service.js';
 import {
@@ -20,6 +22,7 @@ import { calcolaStima, chiaveContatore, numeroOfferta, sottoMargineMinimo, type 
 import { type Azione, azioniPossibili, controlliInvio, fineValidita, fotografiaTariffe, leggiEsito, notaApprovazione, scaduta } from './ciclo.js';
 import { ListinoService } from './listino/listino.service.js';
 import { Offerta, RevisioneOfferta, type StatoOfferta as StatoOffertaTipo, TIPI_OFFERTA } from './offerta.schema.js';
+import { attivitaProposte, codiceLibero, codiceProposto, leggiAttivita, stimeManageriali } from './progetto-da-offerta.js';
 import { gruppiPerCalcolo, leggiGruppi, ruoliDeiGruppi, vistaRevisione } from './stima.js';
 
 type OffertaDoc = Offerta & { _id: mongoose.Types.ObjectId; creatoIl?: Date; creatoDa?: string; modificatoIl?: Date };
@@ -51,6 +54,9 @@ export class OfferteService {
     @InjectModel(Cliente.name) private readonly clienti: Model<Cliente>,
     @InjectModel(CentroCosto.name) private readonly centri: Model<CentroCosto>,
     @InjectModel(Ruolo.name) private readonly ruoli: Model<Ruolo>,
+    @InjectModel(Progetto.name) private readonly progetti: Model<Progetto>,
+    @InjectModel(Attivita.name) private readonly attivita: Model<Attivita>,
+    @InjectModel(Risorsa.name) private readonly risorse: Model<Risorsa>,
     @InjectConnection() private readonly connection: Connection,
     private readonly listino: ListinoService,
     private readonly audit: AuditService,
@@ -143,8 +149,10 @@ export class OfferteService {
       this.revisioni.find({ offertaId: o._id }, { numero: 1, stato: 1, inviataIl: 1, totali: 1 }).sort({ numero: 1 }).lean<RevisioneDoc[]>().exec(),
     ]);
     const euro = vedeEuroOfferta(s, o);
+    const progetto = o.progettoId ? await this.progetti.findById(o.progettoId, { codice: 1, titolo: 1 }).lean().exec() : null;
     return {
       offerta: vistaOfferta(o),
+      progetto: progetto ? { _id: String(progetto._id), codice: progetto.codice, titolo: progetto.titolo } : null,
       revisione: corrente ? await this.vista(s, o, corrente) : null,
       revisioni: elenco.map((r) => ({
         numero: r.numero,
@@ -353,6 +361,114 @@ export class OfferteService {
       await this.passaggio(o, o.stato, e.stato, { esito: { ...e, data: il, da: s.id } }, session, { motivo: e.motivo, nota: e.nota, data: il.toISOString().slice(0, 10) });
     });
     return this.dettaglio(s, id);
+  }
+
+  // ---- Dall'offerta vinta al progetto (F4) ----
+
+  /**
+   * Anteprima del progetto da creare: codice proposto (libero), titolo, descrizione e cliente dell'offerta,
+   * centro di costo previsto, PM proposto (il responsabile, se è PM o PMSenior con una risorsa), un'attività
+   * per gruppo e stime manageriali dall'ultima revisione inviata. Elenco dei PM tra cui scegliere.
+   */
+  async anteprimaProgetto(s: Soggetto, id: string) {
+    const { o, rev } = await this.offertaPerProgetto(s, id);
+    const [cliente, pmPossibili] = await Promise.all([this.clienti.findById(o.clienteId, { codice: 1, ragioneSociale: 1 }).lean().exec(), this.pmPossibili()]);
+    const base = codiceProposto(cliente?.codice, o.numero);
+    const usati = new Set((await this.progetti.find({ codice: new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }, { codice: 1 }).lean().exec()).map((p) => p.codice));
+    const responsabile = await this.utenti.findById(o.responsabile.utenteId, { risorsaId: 1 }).lean().exec();
+    const pmProposto = pmPossibili.find((p) => p.risorsaId === String(responsabile?.risorsaId ?? ''))?.risorsaId ?? null;
+    return {
+      offerta: { _id: String(o._id), numero: o.numero, titolo: o.titolo, revisione: rev.numero },
+      proposta: {
+        codice: codiceLibero(base, usati),
+        titolo: o.titolo,
+        descrizione: o.descrizione ?? null,
+        clienteId: String(o.clienteId),
+        cliente: cliente?.ragioneSociale ?? null,
+        centroCostoId: o.centroCostoId ? String(o.centroCostoId) : null,
+        pmRisorsaId: pmProposto,
+        attivita: attivitaProposte(rev.gruppi, rev.totali!),
+        stime: stimeManageriali(rev.totali!),
+      },
+      pmPossibili,
+    };
+  }
+
+  /**
+   * Crea il progetto In valutazione con le correzioni dell'anteprima, in una transazione: prima collega il
+   * progetto all'offerta (solo se non lo è già: un secondo tentativo riceve 409), poi crea progetto e attività.
+   */
+  async creaProgetto(s: Soggetto, id: string, body: unknown) {
+    const anteprima = await this.anteprimaProgetto(s, id);
+    const p = anteprima.proposta;
+    const c = corpo(body);
+    const codice = presente(c, 'codice') ? leggiCodice(c.codice) : p.codice;
+    const titolo = presente(c, 'titolo') ? testo(c.titolo, 'titolo', { obbligatorio: true, max: 200 })! : p.titolo;
+    const descrizione = presente(c, 'descrizione') ? (testo(c.descrizione, 'descrizione', { max: 2000 }) ?? null) : p.descrizione;
+    const centroCostoId = objectId(presente(c, 'centroCostoId') ? c.centroCostoId : p.centroCostoId, 'centroCostoId', true)!;
+    if (!(await this.centri.exists({ _id: centroCostoId, attivo: true }))) throw new BadRequestException('centroCostoId: centro di costo inesistente o non attivo');
+    const pm = String(presente(c, 'pmRisorsaId') ? c.pmRisorsaId : (p.pmRisorsaId ?? ''));
+    if (!anteprima.pmPossibili.some((x) => x.risorsaId === pm)) throw new BadRequestException('pmRisorsaId: scegli il PM del progetto tra i PM e i PMSenior con una risorsa');
+    const attivita = leggiAttivita(c.attivita, p.attivita);
+    if (await this.progetti.exists({ codice })) throw new ConflictException(`Esiste già un progetto con codice ${codice}`);
+
+    const progettoId = new mongoose.Types.ObjectId();
+    const dati = {
+      _id: progettoId,
+      codice,
+      titolo,
+      ...(descrizione ? { descrizione } : {}),
+      clienteId: new mongoose.Types.ObjectId(p.clienteId),
+      centroCostoId,
+      stato: 'inValutazione' as const,
+      percentualeCompletamento: 0,
+      soloSuAttivita: false,
+      approvatori: [{ risorsaId: new mongoose.Types.ObjectId(pm), profilo: 'PM' as const }],
+      stime: p.stime,
+      offertaId: new mongoose.Types.ObjectId(anteprima.offerta._id),
+    };
+    try {
+      await this.connection.transaction(async (session) => {
+        const collegata = await this.offerte
+          .updateOne({ _id: dati.offertaId, stato: 'vinta', progettoId: null }, { $set: { progettoId }, $inc: { versione: 1 } }, { session })
+          .exec();
+        if (!collegata.modifiedCount) throw new ConflictException('Il progetto di questa offerta è già stato creato');
+        await this.progetti.create([dati], { session });
+        const docs = await this.attivita.create(
+          attivita.map((a) => ({ progettoId, codice: a.codice, descrizione: a.descrizione, stimaGiorni: a.stimaGiorni, stato: 'attiva', percentualeCompletamento: 0 })),
+          { session, ordered: true },
+        );
+        await this.audit.registra({ collezione: 'progetti', documentoId: progettoId, operazione: 'creazione', dopo: { ...dati, daOfferta: anteprima.offerta.numero } }, session);
+        for (const d of docs) await this.audit.registra({ collezione: 'attivita', documentoId: d._id, operazione: 'creazione', dopo: { progettoId, codice: d.codice, descrizione: d.descrizione, stimaGiorni: d.stimaGiorni } }, session);
+        await this.audit.registra({ collezione: 'offerte', documentoId: dati.offertaId, operazione: 'progetto', dopo: { progettoId, codice } }, session);
+      });
+    } catch (e) {
+      if ((e as { code?: number }).code === 11000) throw new ConflictException(`Esiste già un progetto con codice ${codice}`);
+      throw e;
+    }
+    return { progetto: { _id: String(progettoId), codice, titolo }, dettaglio: await this.dettaglio(s, id) };
+  }
+
+  /** Offerta vinta, senza progetto, guidata dal soggetto; con la revisione inviata da cui prendere i dati. */
+  private async offertaPerProgetto(s: Soggetto, id: string) {
+    const o = await this.trovaVisibile(s, id);
+    if (!modificaOfferta(s, o)) throw new ForbiddenException('Il progetto dall\'offerta lo creano il responsabile e i PMSenior');
+    if (o.progettoId) throw new ConflictException('Il progetto di questa offerta è già stato creato');
+    if (o.stato !== 'vinta') throw new ConflictException(`Il progetto si crea da un'offerta vinta (questa è ${o.stato})`);
+    const rev = await this.trovaRevisione(o, String(o.revisioneCorrente));
+    if (rev.stato !== 'inviata' || !rev.totali) throw new ConflictException(`La revisione ${rev.numero} non è quella inviata al cliente`);
+    return { o, rev };
+  }
+
+  /** PM possibili per il progetto: utenti attivi PM o PMSenior con una risorsa collegata, con il nome della risorsa. */
+  private async pmPossibili() {
+    const utenti = await this.utenti.find({ attivo: true, abilitazione: { $in: ['PM', 'PMSenior'] }, risorsaId: { $ne: null } }, { risorsaId: 1, abilitazione: 1 }).lean().exec();
+    const risorse = await this.risorse.find({ _id: { $in: utenti.map((u) => u.risorsaId) } }, { nome: 1, cognome: 1 }).lean().exec();
+    const nomi = new Map(risorse.map((r) => [String(r._id), `${r.cognome} ${r.nome}`.trim()]));
+    return utenti
+      .filter((u) => nomi.has(String(u.risorsaId)))
+      .map((u) => ({ risorsaId: String(u.risorsaId), nome: nomi.get(String(u.risorsaId))!, abilitazione: u.abilitazione }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
   }
 
   // ---- Parte interna ----

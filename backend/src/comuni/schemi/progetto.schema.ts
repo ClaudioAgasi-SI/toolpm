@@ -113,6 +113,10 @@ export class Progetto {
   })
   @Prop({ type: [AliasPianificatoreSchema], default: undefined })
   aliasPianificatore?: AliasPianificatore[];
+
+  @ApiPropertyOptional({ description: 'Offerta vinta da cui è nato il progetto (fase 5, blocco F4); indice dalla migrazione 011' })
+  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Offerta' })
+  offertaId?: mongoose.Types.ObjectId;
 }
 export const ProgettoSchema = SchemaFactory.createForClass(Progetto);
 ProgettoSchema.index({ codice: 1 }, { unique: true });

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
 import { messaggioErrore } from '../core/errori';
 import { type Azione, dataIt, type DettaglioOfferta, NOMI_STATO, nomePersona, type Persona, TONO_STATO } from './modelli';
@@ -15,8 +16,9 @@ const NOMI_AZIONE: Record<Azione, string> = {
   vinta: 'Vinta',
   persa: 'Persa',
   ritira: 'Ritira',
+  creaProgetto: 'Crea il progetto',
 };
-const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'vinta'];
+const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'vinta', 'creaProgetto'];
 
 /**
  * Barra di stato di un'offerta (fase 5, blocco F3): stato, riepilogo di approvazione, rifiuto, invio, validità
@@ -25,7 +27,7 @@ const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'v
  */
 @Component({
   selector: 'app-barra-stato',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     @let d = dettaglio();
     @let o = d.offerta;
@@ -48,6 +50,9 @@ const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'v
         } @else if (r?.stato === 'inApprovazione') {
           <span>Rev. {{ r!.numero }} in approvazione, preparata da {{ nome(r!.preparataDa) }}</span>
         }
+        @if (d.progetto; as pr) {
+          <span>Progetto <a [routerLink]="['/comuni/progetti', pr._id]">{{ pr.codice }}</a></span>
+        }
         @if (r?.stato === 'bozza' && r?.rifiuto; as rf) {
           <span class="respinta">Respinta da {{ nome(rf.da) }} il {{ dataIt(rf.il) }}: {{ rf.motivo }}</span>
         }
@@ -56,7 +61,11 @@ const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'v
       @if (d.azioni.length) {
         <div class="azioni">
           @for (a of d.azioni; track a) {
-            <button type="button" [class.primario]="primarie.includes(a)" [class.scelta]="aperta() === a" (click)="apri(a)">{{ nomiAzione[a] }}</button>
+            @if (a === 'creaProgetto') {
+              <a class="bottone primario" [routerLink]="['/offerte', o._id, 'progetto']">{{ nomiAzione[a] }}</a>
+            } @else {
+              <button type="button" [class.primario]="primarie.includes(a)" [class.scelta]="aperta() === a" (click)="apri(a)">{{ nomiAzione[a] }}</button>
+            }
           }
         </div>
       }
@@ -106,7 +115,7 @@ const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'v
             @case ('vinta') {
               <label>Data <input type="date" name="data" [max]="oggi" [(ngModel)]="data" /></label>
               <label>Nota (facoltativa)<textarea name="nota" rows="2" maxlength="2000" [(ngModel)]="nota"></textarea></label>
-              <p class="tenue">La creazione del progetto dall'offerta vinta arriva con il prossimo rilascio.</p>
+              <p class="tenue">Dopo la conferma si apre l'anteprima del progetto da creare.</p>
             }
             @case ('ritira') {
               <label>Nota (facoltativa)<textarea name="nota" rows="2" maxlength="2000" [(ngModel)]="nota"></textarea></label>
@@ -151,6 +160,7 @@ const PRIMARIE: Azione[] = ['inviaInApprovazione', 'approva', 'segnaInviata', 'v
 })
 export class BarraStato {
   private readonly api = inject(OfferteApiService);
+  private readonly router = inject(Router);
 
   readonly dettaglio = input.required<DettaglioOfferta>();
   readonly persone = input.required<Persona[]>();
@@ -168,7 +178,7 @@ export class BarraStato {
   protected readonly dataIt = dataIt;
   protected readonly oggi = new Date().toISOString().slice(0, 10);
 
-  protected readonly aperta = signal<Azione | null>(null);
+  protected readonly aperta = signal<Exclude<Azione, 'creaProgetto'> | null>(null);
   protected readonly inCorso = signal(false);
   protected readonly errore = signal('');
   protected readonly problemi = signal<string[]>([]);
@@ -183,6 +193,7 @@ export class BarraStato {
   }
 
   protected apri(a: Azione) {
+    if (a === 'creaProgetto') return;
     this.errore.set('');
     this.problemi.set([]);
     this.nota = '';
@@ -195,7 +206,7 @@ export class BarraStato {
     this.aperta.set(null);
   }
 
-  protected pronta(a: Azione) {
+  protected pronta(a: Exclude<Azione, 'creaProgetto'>) {
     if (a === 'inviaInApprovazione') return this.stimaSalvata();
     if (a === 'approva') return !this.revisione()?.sottoMargineMinimo || !!this.nota.trim();
     if (a === 'respingi') return !!this.motivo.trim();
@@ -204,13 +215,13 @@ export class BarraStato {
     return true;
   }
 
-  protected conferma(a: Azione) {
+  protected conferma(a: Exclude<Azione, 'creaProgetto'>) {
     const d = this.dettaglio();
     const id = d.offerta._id;
     const n = d.revisione?.numero ?? d.offerta.revisioneCorrente;
     const versione = d.revisione?.stato === 'bozza' ? this.versioneStima() : (d.revisione?.versione ?? 0);
     const nota = this.nota.trim() || null;
-    const richieste: Record<Azione, () => Observable<DettaglioOfferta>> = {
+    const richieste: Record<Exclude<Azione, 'creaProgetto'>, () => Observable<DettaglioOfferta>> = {
       inviaInApprovazione: () => this.api.inviaInApprovazione(id, n, versione),
       approva: () => this.api.esitoApprovazione(id, n, { decisione: 'approva', versione, nota }),
       respingi: () => this.api.esitoApprovazione(id, n, { decisione: 'respingi', versione, motivo: this.motivo.trim() }),
@@ -228,6 +239,8 @@ export class BarraStato {
         this.inCorso.set(false);
         this.aperta.set(null);
         this.aggiornato.emit(nuovo);
+        // Vinta: si passa subito all'anteprima del progetto (analisi: "vinta propone la creazione del progetto").
+        if (a === 'vinta' && nuovo.azioni.includes('creaProgetto')) this.router.navigate(['/offerte', id, 'progetto']);
       },
       error: (e: unknown) => {
         this.inCorso.set(false);

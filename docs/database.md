@@ -183,6 +183,7 @@ Il codice è fatto di lettere, cifre, punto, trattino e trattino basso e non si 
 | `percentualeCompletamento` | intero 0–100 | sì | Default 0; ogni cambio va in `avanzamenti` |
 | `stime` | `{ managerialeGiorni, managerialeCentesimi, definitivaGiorni, definitivaCentesimi }` | | Impostate a mano, mai calcolate; euro in centesimi (interi) |
 | `aliasPianificatore` | array di `{ cliente, progetto }` | | Testi delle allocazioni del Pianificatore che corrispondono al progetto (migrazione B7) |
+| `offertaId` | ObjectId | | Offerta vinta da cui è nato il progetto (fase 5, blocco F4); indice sparse dalla migrazione `011-offerte`. Sull'offerta il collegamento inverso è `progettoId`, scritto una volta sola |
 
 Indici: `{ codice: 1 }` unico, `{ "approvatori.risorsaId": 1 }`, `{ centroCostoId: 1 }`, `{ "aliasPianificatore.cliente": 1, "aliasPianificatore.progetto": 1 }`.
 

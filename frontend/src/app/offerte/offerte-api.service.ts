@@ -1,7 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
+  AnteprimaProgetto,
   DatiEsito,
+  DatiProgettoDaOfferta,
   DatiRevisione,
   DatiTestata,
   DatiVoceListino,
@@ -11,6 +13,7 @@ import type {
   Offerta,
   OffertaInElenco,
   Persona,
+  ProgettoCreato,
   Revisione,
   VoceListino,
 } from './modelli';
@@ -83,5 +86,13 @@ export class OfferteApiService {
   }
   esito(id: string, dati: DatiEsito) {
     return this.http.post<DettaglioOfferta>(`${this.base}/${id}/esito`, dati);
+  }
+
+  // Dall'offerta vinta al progetto (blocco F4)
+  anteprimaProgetto(id: string) {
+    return this.http.get<AnteprimaProgetto>(`${this.base}/${id}/progetto`);
+  }
+  creaProgetto(id: string, dati: DatiProgettoDaOfferta) {
+    return this.http.post<ProgettoCreato>(`${this.base}/${id}/progetto`, dati);
   }
 }

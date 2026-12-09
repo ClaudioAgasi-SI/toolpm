@@ -31,7 +31,11 @@ describe('ciclo di vita: azioni possibili (F3)', () => {
   it('approvata, inviata, chiusa', () => {
     expect(azioniPossibili(COMM, offerta('approvata'), { stato: 'approvata' })).toEqual(['segnaInviata', 'ritira']);
     expect(azioniPossibili(COMM, offerta('inviata'), { stato: 'inviata' })).toEqual(['nuovaRevisione', 'vinta', 'persa', 'ritira']);
-    for (const s of ['vinta', 'persa', 'ritirata']) expect(azioniPossibili(SARA, offerta(s), { stato: 'inviata' })).toEqual([]);
+    for (const s of ['persa', 'ritirata']) expect(azioniPossibili(SARA, offerta(s), { stato: 'inviata' })).toEqual([]);
+    // Vinta: si crea il progetto una volta sola, dal responsabile o da un PMSenior.
+    expect(azioniPossibili(COMM, offerta('vinta'), { stato: 'inviata' })).toEqual(['creaProgetto']);
+    expect(azioniPossibili(TITO, offerta('vinta'), { stato: 'inviata' })).toEqual([]);
+    expect(azioniPossibili(SARA, { ...offerta('vinta'), progettoId: 'p1' }, { stato: 'inviata' })).toEqual([]);
   });
 });
 

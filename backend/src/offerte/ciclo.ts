@@ -6,7 +6,7 @@
  *   Bozza ─invia─► In approvazione ─approva─► Approvata ─al cliente─► Inviata ─► Vinta / Persa
  *     ▲                 │ respinge (motivo)                              │
  *     └─────────────────┘◄──────────── nuova revisione ──────────────────┘
- *   Da ogni stato aperto: Ritirata.
+ *   Da ogni stato aperto: Ritirata. Vinta ─crea─► progetto In valutazione (una volta sola, F4).
  */
 import mongoose from 'mongoose';
 import { BadRequestException } from '@nestjs/common';
@@ -15,13 +15,14 @@ import type { TotaliStima } from './calcoli.js';
 import type { FonteVendita } from './listino/risoluzione-listino.js';
 import type { StatoOfferta, StatoRevisione, TariffaFotografata } from './offerta.schema.js';
 
-export const AZIONI = ['inviaInApprovazione', 'approva', 'respingi', 'segnaInviata', 'nuovaRevisione', 'vinta', 'persa', 'ritira'] as const;
+export const AZIONI = ['inviaInApprovazione', 'approva', 'respingi', 'segnaInviata', 'nuovaRevisione', 'vinta', 'persa', 'ritira', 'creaProgetto'] as const;
 export type Azione = (typeof AZIONI)[number];
 
 export const STATI_APERTI: readonly StatoOfferta[] = ['bozza', 'inApprovazione', 'approvata', 'inviata'];
 
 export interface OffertaPerCiclo extends OffertaPerPermessi {
   stato: StatoOfferta;
+  progettoId?: unknown;
 }
 export interface RevisionePerCiclo {
   stato: StatoRevisione;
@@ -41,6 +42,8 @@ export function azioniPossibili(s: Soggetto, o: OffertaPerCiclo, rev: RevisioneP
   if (o.stato === 'approvata' && rev?.stato === 'approvata' && guida) azioni.push('segnaInviata');
   if (o.stato === 'inviata' && guida) azioni.push('nuovaRevisione', 'vinta', 'persa');
   if (STATI_APERTI.includes(o.stato) && guida) azioni.push('ritira');
+  // F4: l'offerta vinta crea il progetto, una volta sola.
+  if (o.stato === 'vinta' && !o.progettoId && guida) azioni.push('creaProgetto');
   return azioni;
 }
 

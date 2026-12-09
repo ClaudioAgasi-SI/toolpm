@@ -237,7 +237,7 @@ export interface PermessiOfferta {
   cambiaResponsabile: boolean;
 }
 
-export type Azione = 'inviaInApprovazione' | 'approva' | 'respingi' | 'segnaInviata' | 'nuovaRevisione' | 'vinta' | 'persa' | 'ritira';
+export type Azione = 'inviaInApprovazione' | 'approva' | 'respingi' | 'segnaInviata' | 'nuovaRevisione' | 'vinta' | 'persa' | 'ritira' | 'creaProgetto';
 
 export interface RevisioneInElenco {
   numero: number;
@@ -250,6 +250,8 @@ export interface RevisioneInElenco {
 
 export interface DettaglioOfferta {
   offerta: Offerta;
+  /** Progetto creato dall'offerta vinta (F4). */
+  progetto: { _id: string; codice: string; titolo: string } | null;
   revisione: Revisione | null;
   revisioni: RevisioneInElenco[];
   permessi: PermessiOfferta;
@@ -286,4 +288,42 @@ export function nuovoId(): string {
   let resto = '';
   for (let i = 0; i < 16; i++) resto += Math.floor(Math.random() * 16).toString(16);
   return tempo + resto;
+}
+
+// ---- Dall'offerta vinta al progetto (blocco F4) ----
+
+export interface AttivitaProposta {
+  codice: string;
+  descrizione: string;
+  stimaGiorni: number;
+}
+
+export interface AnteprimaProgetto {
+  offerta: { _id: string; numero: string; titolo: string; revisione: number };
+  proposta: {
+    codice: string;
+    titolo: string;
+    descrizione: string | null;
+    clienteId: string;
+    cliente: string | null;
+    centroCostoId: string | null;
+    pmRisorsaId: string | null;
+    attivita: AttivitaProposta[];
+    stime: { managerialeGiorni: number; managerialeCentesimi?: number };
+  };
+  pmPossibili: { risorsaId: string; nome: string; abilitazione: string }[];
+}
+
+export interface DatiProgettoDaOfferta {
+  codice: string;
+  titolo: string;
+  descrizione: string | null;
+  centroCostoId: string;
+  pmRisorsaId: string;
+  attivita: { codice: string; descrizione: string }[];
+}
+
+export interface ProgettoCreato {
+  progetto: { _id: string; codice: string; titolo: string };
+  dettaglio: DettaglioOfferta;
 }

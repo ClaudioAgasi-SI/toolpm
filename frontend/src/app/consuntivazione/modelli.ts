@@ -365,6 +365,19 @@ export interface SchedaProgetto {
   vista: VistaReport;
   calcolatoIl: string;
   vedeEuro: boolean;
+  /** Offerta vinta da cui è nato il progetto, con ricavo e margine previsti (fase 5, F4); solo a chi vede gli euro. */
+  offerta: {
+    _id: string;
+    numero: string;
+    titolo: string;
+    revisione: number | null;
+    /** Chi legge può aprire l'offerta (il PM del progetto non sempre). */
+    visibile: boolean;
+    ricavoPrevistoCentesimi: number | null;
+    costoStimatoCentesimi: number | null;
+    marginePrevistoCentesimi: number | null;
+    marginePrevistoPercento: number | null;
+  } | null;
   oreGiorno: number;
   periodo: { da: string; a: string };
   progetto: {

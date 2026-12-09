@@ -7,6 +7,7 @@
  *     centesimo, versione e 409, stimatori senza euro, visibilità e storico.
  * F3: ciclo di vita completo (approvazione con i controlli e la fotografia delle tariffe, PMSenior che approva la sua,
  *     nota sotto il margine minimo, rifiuto, invio, revisione congelata, nuova revisione, scadenza, esito, ritiro).
+ * F4: dall'offerta vinta al progetto (anteprima, correzioni, creazione una volta sola anche in parallelo, scheda costi).
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -567,6 +568,140 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
           'stato: persa',
         ]);
         expect(voci.find((v) => v.operazione === 'stato: bozza')?.dopo).toMatchObject({ motivo: 'Prezzo troppo basso' });
+      });
+    });
+
+    describe('F4 — dall\'offerta vinta al progetto', () => {
+      let centro: string;
+      const risorsa: Record<string, string> = {};
+
+      /** Offerta "Portale ordini" a corpo di cora (commerciale, senza risorsa) portata fino a vinta. */
+      const offertaVinta = async (titolo: string) => {
+        const o = (await invia('cora', 'post', '/api/offerte', { clienteId: cliente, titolo, tipo: 'corpo', descrizione: 'Portale B2B per gli ordini' })).body;
+        const base = `/api/offerte/${o._id}`;
+        const st = await invia('cora', 'put', `${base}/revisioni/1`, { versione: 1, gruppi: portale(), contingenzaPercento: 10, scontoPercento: 5, prezzoACorpoCentesimi: 3000000 });
+        const inv = await invia('cora', 'post', `${base}/revisioni/1/approvazione`, { versione: st.body.versione });
+        await invia('sara', 'post', `${base}/revisioni/1/esito-approvazione`, { decisione: 'approva', versione: inv.body.revisione.versione });
+        await invia('cora', 'post', `${base}/invio`, {});
+        expect((await come('cora', `${base}/progetto`)).status).toBe(409);
+        const vinta = await invia('cora', 'post', `${base}/esito`, { stato: 'vinta' });
+        expect(vinta.body.azioni).toEqual(['creaProgetto']);
+        return { o, base };
+      };
+
+      beforeAll(async () => {
+        centro = (await db.collection('centri_costo').insertOne({ codice: 'CDC-OFF', descrizione: 'Progetti dalle offerte', attivo: true })).insertedId.toHexString();
+        for (const chi of ['paola', 'sara']) {
+          const id = (await db.collection('risorse').insertOne({ cognome: chi.toUpperCase(), nome: chi, email: `${chi}@prova.it` })).insertedId;
+          risorsa[chi] = id.toHexString();
+          await db.collection('utenti').updateOne({ _id: utente[chi] }, { $set: { risorsaId: id } });
+        }
+      });
+
+      it('anteprima: codice proposto, un\'attività per gruppo, stime manageriali dell\'esempio, PM da scegliere', async () => {
+        const { o, base } = await offertaVinta('Portale ordini F4');
+        expect((await come('paola', `${base}/progetto`)).status).toBe(404);
+        expect((await come('tito', `${base}/progetto`)).status).toBe(404);
+        const a = await come('cora', `${base}/progetto`);
+        expect(a.status).toBe(200);
+        expect(a.body.offerta).toMatchObject({ numero: o.numero, revisione: 1 });
+        expect(a.body.proposta).toMatchObject({
+          codice: `PORT-${o.numero.slice(4)}`,
+          titolo: 'Portale ordini F4',
+          descrizione: 'Portale B2B per gli ordini',
+          clienteId: cliente,
+          cliente: 'Portale S.r.l.',
+          centroCostoId: null,
+          pmRisorsaId: null,
+          stime: { managerialeGiorni: 77, managerialeCentesimi: 1886720 },
+          attivita: [
+            { codice: 'ANALISI', descrizione: 'Analisi', stimaGiorni: 13.2 },
+            { codice: 'SVILUPPO', descrizione: 'Sviluppo', stimaGiorni: 55 },
+            { codice: 'COLLAUDO', descrizione: 'Collaudo', stimaGiorni: 8.8 },
+          ],
+        });
+        expect(a.body.pmPossibili.map((p: { risorsaId: string }) => p.risorsaId).sort()).toEqual([risorsa.paola, risorsa.sara].sort());
+      });
+
+      it('creazione con le correzioni dell\'anteprima, una volta sola; offerta e progetto collegati', async () => {
+        const { o, base } = await offertaVinta('Portale ordini F4 bis');
+        const codice = `PORT-F4-${o.numero.slice(-4)}`;
+        const attivita = [
+          { codice: 'AN', descrizione: 'Analisi funzionale' },
+          { codice: 'SV', descrizione: 'Sviluppo' },
+          { codice: 'CO', descrizione: 'Collaudo' },
+        ];
+        expect((await invia('tito', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola })).status).toBe(404);
+        expect((await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro })).status).toBe(400);
+        expect((await invia('cora', 'post', `${base}/progetto`, { codice, pmRisorsaId: risorsa.paola })).status).toBe(400);
+        expect((await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: utente.tito.toHexString() })).status).toBe(400);
+        expect((await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola, attivita: attivita.slice(0, 2) })).status).toBe(400);
+        const r = await invia('cora', 'post', `${base}/progetto`, { codice, centroCostoId: centro, pmRisorsaId: risorsa.paola, attivita });
+        expect(r.status).toBe(201);
+        expect(r.body.progetto).toMatchObject({ codice, titolo: 'Portale ordini F4 bis' });
+        expect(r.body.dettaglio.progetto).toMatchObject({ codice });
+        expect(r.body.dettaglio.azioni).toEqual([]);
+        const pid = new mongoose.Types.ObjectId(r.body.progetto._id as string);
+        const p = await db.collection('progetti').findOne({ _id: pid });
+        expect(p).toMatchObject({
+          stato: 'inValutazione',
+          clienteId: new mongoose.Types.ObjectId(cliente),
+          centroCostoId: new mongoose.Types.ObjectId(centro),
+          approvatori: [{ risorsaId: new mongoose.Types.ObjectId(risorsa.paola), profilo: 'PM' }],
+          stime: { managerialeGiorni: 77, managerialeCentesimi: 1886720 },
+          offertaId: new mongoose.Types.ObjectId(o._id as string),
+          descrizione: 'Portale B2B per gli ordini',
+        });
+        expect(p!.stime.definitivaGiorni).toBeUndefined();
+        const att = await db.collection('attivita').find({ progettoId: pid }).sort({ codice: 1 }).toArray();
+        expect(att.map((x) => [x.codice, x.descrizione, x.stimaGiorni])).toEqual([
+          ['AN', 'Analisi funzionale', 13.2],
+          ['CO', 'Collaudo', 8.8],
+          ['SV', 'Sviluppo', 55],
+        ]);
+        expect((await db.collection('offerte').findOne({ _id: new mongoose.Types.ObjectId(o._id as string) }))!.progettoId).toEqual(pid);
+        // Un secondo tentativo, o l'anteprima, sono rifiutati.
+        expect((await invia('cora', 'post', `${base}/progetto`, { codice: `${codice}-X`, centroCostoId: centro, pmRisorsaId: risorsa.paola })).status).toBe(409);
+        expect((await come('cora', `${base}/progetto`)).status).toBe(409);
+        expect(await db.collection('progetti').countDocuments({ offertaId: new mongoose.Types.ObjectId(o._id as string) })).toBe(1);
+        // Storico: progetto, attività e collegamento sull'offerta.
+        expect(await db.collection('audit_log').countDocuments({ collezione: 'progetti', documentoId: String(pid), operazione: 'creazione' })).toBe(1);
+        expect(await db.collection('audit_log').countDocuments({ collezione: 'attivita', operazione: 'creazione', 'dopo.progettoId': { $in: [pid, String(pid)] } })).toBe(3);
+        expect(await db.collection('audit_log').countDocuments({ collezione: 'offerte', documentoId: o._id, operazione: 'progetto' })).toBe(1);
+
+        // Scheda costi del progetto: offerta con ricavo e margine previsti al PM; il TL non è approvatore.
+        const scheda = await come('paola', `/api/consuntivazione/report/progetti/${String(pid)}`);
+        expect(scheda.status).toBe(200);
+        expect(scheda.body.offerta).toEqual({
+          _id: o._id,
+          numero: o.numero,
+          titolo: 'Portale ordini F4 bis',
+          revisione: 1,
+          visibile: false,
+          ricavoPrevistoCentesimi: 3000000,
+          costoStimatoCentesimi: 1886720,
+          marginePrevistoCentesimi: 1113280,
+          marginePrevistoPercento: 37.1,
+        });
+        // Paola, PM del progetto ma estranea all'offerta, la vede solo come numero; il controller può aprirla.
+        expect((await come('carlo', `/api/consuntivazione/report/progetti/${String(pid)}`)).body.offerta).toMatchObject({ numero: o.numero, visibile: true });
+      });
+
+      it('due creazioni contemporanee: un solo progetto, l\'altra riceve 409', async () => {
+        const { o, base } = await offertaVinta('Portale ordini F4 parallela');
+        const corpo = (c: string) => ({ codice: c, centroCostoId: centro, pmRisorsaId: risorsa.sara });
+        const risposte = await Promise.all([invia('cora', 'post', `${base}/progetto`, corpo(`PAR-A-${o.numero.slice(-4)}`)), invia('sara', 'post', `${base}/progetto`, corpo(`PAR-B-${o.numero.slice(-4)}`))]);
+        expect(risposte.map((r) => r.status).sort((x, y) => x - y)).toEqual([201, 409]);
+        expect(await db.collection('progetti').countDocuments({ offertaId: new mongoose.Types.ObjectId(o._id as string) })).toBe(1);
+        expect(await db.collection('progetti').countDocuments({ codice: { $in: [`PAR-A-${o.numero.slice(-4)}`, `PAR-B-${o.numero.slice(-4)}`] } })).toBe(1);
+      });
+
+      it('codice già usato: 409 senza toccare l\'offerta', async () => {
+        const { o, base } = await offertaVinta('Portale ordini F4 codice');
+        const esistente = (await db.collection('progetti').findOne({}))!.codice as string;
+        expect((await invia('cora', 'post', `${base}/progetto`, { codice: esistente, centroCostoId: centro, pmRisorsaId: risorsa.paola })).status).toBe(409);
+        expect((await db.collection('offerte').findOne({ _id: new mongoose.Types.ObjectId(o._id as string) }))!.progettoId).toBeNull();
+        expect((await come('cora', base)).body.azioni).toEqual(['creaProgetto']);
       });
     });
   });

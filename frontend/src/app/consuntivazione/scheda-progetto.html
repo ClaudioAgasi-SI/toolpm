@@ -77,6 +77,19 @@
         }
       </tbody>
     </table>
+    @if (s.offerta; as o) {
+      <p class="offerta">
+        Dall'offerta
+        @if (o.visibile) {
+          <a [routerLink]="['/offerte', o._id]">{{ o.numero }}</a>
+        } @else {
+          {{ o.numero }}
+        }
+        (revisione {{ o.revisione }}):
+        ricavo previsto {{ euro(o.ricavoPrevistoCentesimi) }}, costo stimato {{ euro(o.costoStimatoCentesimi) }},
+        margine previsto {{ euro(o.marginePrevistoCentesimi) }}{{ o.marginePrevistoPercento != null ? ' (' + percentoOfferta(o.marginePrevistoPercento) + ')' : '' }}.
+      </p>
+    }
     <p class="tenue piccolo">
       Un giorno vale {{ s.oreGiorno }} ore. Nel periodo dal {{ data(s.periodo.da) }} al {{ data(s.periodo.a) }}: {{ totaleOre(s.nelPeriodo.minuti) }} h ({{ gg(s.nelPeriodo.giorni) }} gg){{ s.vedeEuro ? ', ' + costo(s.nelPeriodo) : '' }}.
     </p>

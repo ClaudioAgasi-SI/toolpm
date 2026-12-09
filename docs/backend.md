@@ -479,6 +479,14 @@ Sezione Offerte e preventivi; analisi in [analisi-offerte.md](analisi-offerte.md
   | POST | `/api/offerte/:id/esito` | responsabile, PMSenior | `{stato: vinta|persa|ritirata, data, motivo, nota}`: vinta e persa solo da Inviata, persa con un motivo dei parametri; ritirata da ogni stato aperto; l'offerta chiusa non si modifica più |
 
   Ogni cambio di stato controlla lo stato atteso (409 se nel frattempo è cambiato), incrementa la `versione` dell'offerta e va nello storico (`operazione` "stato: …", con revisione, prezzo e margine all'invio, nota o motivo). Le revisioni non in bozza mostrano i totali fotografati: un cambio di listino o di tariffe di costo non le tocca.
+- **Dall'offerta vinta al progetto (blocco F4)** (regole pure in `progetto-da-offerta.ts`: `codiceProposto`, `codiceLibero`, `attivitaProposte`, `stimeManageriali`, `leggiAttivita`). `GET /api/offerte/:id` contiene anche `progetto` {_id, codice, titolo} e, tra le `azioni`, `creaProgetto` sull'offerta vinta senza progetto.
+
+  | Metodo | Percorso | Chi | Descrizione |
+  |---|---|---|---|
+  | GET | `/api/offerte/:id/progetto` | responsabile, PMSenior | Anteprima dalla revisione inviata: codice proposto (codice del cliente + anno e progressivo dell'offerta, con "-2", "-3" se già usato), titolo, descrizione e cliente dell'offerta, centro di costo previsto, PM proposto (il responsabile se è PM o PMSenior con una risorsa), un'attività per gruppo (codice dal nome, stima = giorni del gruppo con contingenza), stime manageriali (giorni con contingenza, costo stimato); `pmPossibili` (utenti attivi PM e PMSenior con risorsa). 409 se l'offerta non è vinta o ha già il progetto |
+  | POST | `/api/offerte/:id/progetto` | responsabile, PMSenior | Crea il progetto In valutazione con `codice`, `titolo`, `descrizione`, `centroCostoId` (attivo), `pmRisorsaId` (tra i `pmPossibili`, approvatore PM), `attivita` [{codice, descrizione}] (stesso numero e ordine; stime dall'offerta). In una transazione: prima `progettoId` sull'offerta solo se ancora vuoto (un secondo tentativo, anche contemporaneo, riceve 409), poi progetto con `offertaId`, attività e storico. Codice già usato: 409. Risponde con `progetto` e il dettaglio aggiornato dell'offerta |
+
+  Il prezzo non va nelle stime del progetto (che sono di costo): la scheda costi della Consuntivazione (`GET /api/consuntivazione/report/progetti/:id`) porta `offerta` {_id, numero, titolo, revisione, visibile, ricavoPrevistoCentesimi, costoStimatoCentesimi, marginePrevistoCentesimi, marginePrevistoPercento}, solo a chi vede gli euro della scheda; `visibile` dice se chi legge può aprire l'offerta (il PM del progetto, se estraneo all'offerta, no). `OfferteModule` registra anche i modelli `Progetto`, `Attivita` e `Risorsa`.
 
 ### Health — `/api/health`
 

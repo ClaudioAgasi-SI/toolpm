@@ -3,6 +3,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { TariffaStandard, TariffaStandardSchema } from '../consuntivazione/tariffe/tariffa.schema.js';
 import { TipologiaCosto, TipologiaCostoSchema } from '../consuntivazione/tipologie/tipologia-costo.schema.js';
 import { Utente, UtenteSchema } from '../auth/utente.schema.js';
+import { Attivita, AttivitaSchema, Progetto, ProgettoSchema } from '../comuni/schemi/progetto.schema.js';
+import { Risorsa, RisorsaSchema } from '../comuni/schemi/risorsa.schema.js';
 import { ListinoController } from './listino/listino.controller.js';
 import { ListinoService } from './listino/listino.service.js';
 import { VoceListino, VoceListinoSchema } from './listino/voce-listino.schema.js';
@@ -15,6 +17,7 @@ import { OfferteService } from './offerte.service.js';
  * Le sue API sono esposte sotto /api/offerte (vedi RouterModule in app.module.ts).
  * F0: calcoli della stima (`calcoli.ts`) e permessi; F1: listino di vendita (`listino/`) e risoluzione delle
  * tariffe di costo e vendita alla data; F2: offerte, testata e stima (`offerte.service.ts`, `stima.ts`).
+ * F4: dall'offerta vinta al progetto (`progetto-da-offerta.ts`), con i modelli dei progetti di Anagrafiche.
  * ListinoController è registrato prima di OfferteController: /listino non va confuso con /:id.
  * Le tariffe di costo si leggono dalle collection della Consuntivazione (tariffe_standard, tipologie_costo).
  */
@@ -27,6 +30,9 @@ import { OfferteService } from './offerte.service.js';
       { name: Offerta.name, schema: OffertaSchema },
       { name: RevisioneOfferta.name, schema: RevisioneOffertaSchema },
       { name: Utente.name, schema: UtenteSchema },
+      { name: Progetto.name, schema: ProgettoSchema },
+      { name: Attivita.name, schema: AttivitaSchema },
+      { name: Risorsa.name, schema: RisorsaSchema },
     ]),
   ],
   controllers: [ListinoController, OfferteController],

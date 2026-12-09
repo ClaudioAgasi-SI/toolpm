@@ -5,6 +5,9 @@ F2: nuova offerta con numero assegnato, stima dell'esempio "Portale ordini" dell
 nelle risposte, PM non coinvolto che non vede l'offerta.
 F3: ciclo di vita dalla barra di stato: invio in approvazione, rifiuto con motivo, approvazione del PMSenior,
 invio al cliente, nuova revisione con confronto, esito "persa" con motivo.
+F4: un'altra offerta "Portale ordini" vinta apre l'anteprima del progetto; scelti PM e centro di costo e
+rinominata un'attività, il progetto nasce con 77 giorni e 18.867,20 € di stima manageriale e tre attività;
+la scheda costi del progetto mostra l'offerta con ricavo e margine previsti; un secondo progetto non si crea.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs E POI backend/scripts/e2e-offerte.mjs, backend e
 frontend avviati (e2e/README.md).
@@ -19,6 +22,8 @@ from playwright.sync_api import expect, sync_playwright
 BASE = os.environ.get('BASE', 'http://localhost:4201/toolpm')
 CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
 SCREENSHOT = os.environ.get('SCREENSHOT', '/tmp')
+# Origine delle API: quella del frontend (il proxy di ng serve inoltra /api al backend).
+API = re.sub(r'/toolpm/?$', '', BASE)
 VIETATI = re.compile(r'centesimi|sconto|margine|prezzo|^costo|vendita|ruoliSenza', re.I)
 
 PORTALE = [
@@ -63,6 +68,13 @@ def controlla_risposte(risposte):
 
 def salvato(p):
     expect(p.locator('.salvataggio')).to_have_text('Salvato', timeout=10_000)
+
+
+def chiama(p, metodo, url, dati=None):
+    """Chiamata alle API con i cookie della pagina (per preparare in fretta i dati di un passo)."""
+    r = p.request.fetch(f'{API}{url}', method=metodo, data=dati)
+    assert r.ok, (metodo, url, r.status, r.text())
+    return r.json()
 
 
 def azione(p, nome):
@@ -227,6 +239,62 @@ with sync_playwright() as pw:
     expect(p.locator('.barra-stato')).to_contain_text('Prezzo · Concorrente più basso')
     expect(p.locator('.barra-stato .azioni')).to_have_count(0)
     p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-persa.png', full_page=True)
+
+    passo('F4: seconda offerta "Portale ordini" preparata dalle API fino all\'invio al cliente')
+    entra(p, 'cora')
+    ruoli = {r['codice']: r['_id'] for r in chiama(p, 'GET', '/api/comuni/ruoli')}
+    port = next(c['_id'] for c in chiama(p, 'GET', '/api/comuni/clienti') if c['codice'] == 'PORT')
+    nuova = chiama(p, 'POST', '/api/offerte', {'clienteId': port, 'titolo': 'Portale ordini fase 2', 'tipo': 'corpo'})
+    oid = nuova['_id']
+    gruppi = [{'nome': n, 'voci': [{'ruoloId': ruoli[r], 'giorni': float(g)} for r, g in voci]} for n, voci in PORTALE]
+    st = chiama(p, 'PUT', f'/api/offerte/{oid}/revisioni/1', {'versione': 1, 'gruppi': gruppi, 'contingenzaPercento': 10, 'scontoPercento': 5, 'prezzoACorpoCentesimi': 3000000})
+    inv = chiama(p, 'POST', f'/api/offerte/{oid}/revisioni/1/approvazione', {'versione': st['versione']})
+    entra(p, 'sara')
+    chiama(p, 'POST', f'/api/offerte/{oid}/revisioni/1/esito-approvazione', {'decisione': 'approva', 'versione': inv['revisione']['versione']})
+    entra(p, 'cora')
+    chiama(p, 'POST', f'/api/offerte/{oid}/invio', {})
+
+    passo('F4 commerciale: segna vinta dalla pagina e arriva all\'anteprima del progetto')
+    p.goto(f'{BASE}/offerte/{oid}')
+    p.locator('.barra-stato .azioni').get_by_role('button', name='Vinta', exact=True).click()
+    p.locator('.barra-stato form').get_by_role('button', name=re.compile('^Conferma')).click()
+    expect(p.locator('h1')).to_have_text("Nuovo progetto dall'offerta vinta")
+    expect(p.locator('input[name=codice]')).to_have_value(re.compile(r'^PORT-\d{4}-\d{4}$'))
+    expect(p.locator('.stime')).to_contain_text('77 gg')
+    expect(p.locator('.stime')).to_contain_text('18.867,20 €')
+    righe = p.locator('table.attivita tbody tr')
+    expect(righe).to_have_count(3)
+    expect(righe.nth(0).locator('td').nth(2)).to_have_text('13,2')
+    expect(righe.nth(1).locator('td').nth(2)).to_have_text('55')
+    expect(p.get_by_role('button', name='Crea il progetto')).to_be_disabled()
+
+    passo('F4 commerciale: sceglie PM e centro di costo, rinomina un\'attività, crea il progetto')
+    codice_progetto = p.locator('input[name=codice]').input_value()
+    p.select_option('select[name=centroCostoId]', label='CDC-SVI — Sviluppo')
+    p.select_option('select[name=pmRisorsaId]', label='Pina Prova (PM)')
+    righe.nth(0).locator('input').nth(1).fill('Analisi funzionale')
+    p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-progetto.png', full_page=True)
+    p.get_by_role('button', name='Crea il progetto').click()
+    p.wait_for_url(re.compile(r'/comuni/progetti/[0-9a-f]{24}$'))
+    pid = p.url.rsplit('/', 1)[-1]
+    expect(p.locator('main')).to_contain_text(codice_progetto)
+    expect(p.locator('main')).to_contain_text('Analisi funzionale')
+
+    passo('F4: l\'offerta mostra il progetto e non propone più di crearlo; il secondo tentativo è rifiutato')
+    p.goto(f'{BASE}/offerte/{oid}')
+    expect(p.locator('.barra-stato')).to_contain_text(f'Progetto {codice_progetto}')
+    expect(p.locator('.barra-stato .azioni')).to_have_count(0)
+    r = p.request.post(f'{API}/api/offerte/{oid}/progetto', data={'codice': codice_progetto + '-2'})
+    assert r.status == 409, r.status
+
+    passo('F4 PM del progetto: la scheda costi mostra l\'offerta con ricavo e margine previsti')
+    entra(p, 'pina')
+    p.goto(f'{BASE}/consuntivazione/progetti/{pid}')
+    expect(p.locator('.offerta')).to_contain_text(nuova['numero'])
+    expect(p.locator('.offerta a')).to_have_count(0)  # pina non è coinvolta nell'offerta: numero senza collegamento
+    expect(p.locator('.offerta')).to_contain_text('ricavo previsto 30.000,00 €')
+    expect(p.locator('.offerta')).to_contain_text('margine previsto 11.132,80 € (37,1%)')
+    p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-scheda.png', full_page=True)
 
     browser.close()
     print('Prova delle Offerte superata.')
