@@ -104,13 +104,13 @@ Con lo sconto del 5% il prezzo calcolato è 30.660,30 €, margine 11.793,10 €
 
 ## Profili e permessi
 
-Costi e margini restano riservati come in Consuntivazione: li vedono solo chi è responsabile dell'offerta come PM, PMSenior o commerciale, i PMSenior e il controller. I TL stimano in giorni e non vedono euro.
+Costi e margini restano riservati come in Consuntivazione: li vedono solo chi è responsabile dell'offerta come PM, PMSenior o commerciale, i PMSenior e il controller. I TL stimano in giorni e non vedono euro. Dal 09/12/2026 i PM del progetto nato da un'offerta vinta leggono quell'offerta per intero, euro compresi, per conoscere il perimetro del progetto che gestiscono; non la modificano (i TL del progetto no).
 
 | Profilo | Quali offerte vede | Crea e modifica | Stima i giorni | Costi e margini | Prezzo e sconto | Approva | Esito e progetto |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Commerciale (nuovo ruolo globale) | tutte | sì, come responsabile | sì | sulle proprie | sulle proprie | no | sulle proprie |
-| PM | quelle di cui è responsabile o stimatore | sì, come responsabile | sì | sulle proprie | sulle proprie | no | sulle proprie |
-| PMSenior | tutte | sì | sì | tutte | tutte | sì, non le proprie | tutte |
+| PM | quelle di cui è responsabile o stimatore; in lettura quelle da cui è nato un progetto di cui è PM | sì, come responsabile | sì | sulle proprie e su quelle dei suoi progetti | sulle proprie | no | sulle proprie |
+| PMSenior | tutte | sì | sì | tutte | tutte | sì, anche le proprie (dal 30/11/2026) | tutte |
 | TL | quelle di cui è stimatore | no | sì, dove invitato | no | no | no | no |
 | Controller | tutte, in lettura | no | no | tutte | no | no | no |
 
@@ -197,7 +197,7 @@ Tutte e dodici le proposte sono state confermate così come sono il 26/11/2026.
 | 3 | Da dove viene il costo? | Tariffe standard di costo del ruolo già in Consuntivazione, tipologia ordinaria, × ore di una giornata (parametro `oreGiorno`) |
 | 4 | Da dove viene il prezzo? | Nuovo listino giornaliero per ruolo, standard e per cliente, meno lo sconto; a corpo il prezzo finale lo decide il responsabile |
 | 5 | Chi prepara le offerte? | PM, PMSenior e un nuovo ruolo globale **commerciale**, assegnato dall'amministratore come il ruolo controller |
-| 6 | Chi vede costi e margini? | Responsabile (PM, PMSenior, commerciale), PMSenior, controller; i TL stimatori solo i giorni |
+| 6 | Chi vede costi e margini? | Responsabile (PM, PMSenior, commerciale), PMSenior, controller; i TL stimatori solo i giorni. Dal 09/12/2026 anche i PM del progetto nato dall'offerta, in sola lettura |
 | 7 | Serve sempre l'approvazione prima dell'invio? | Sì, di un PMSenior; sotto il margine minimo del 25% con una nota. Dal 30/11/2026 il PMSenior può approvare anche le revisioni preparate da lui (prima serviva un PMSenior diverso dall'autore) |
 | 8 | Come si gestiscono le modifiche dopo l'invio? | Revisione congelata; ogni modifica apre una nuova revisione, la precedente diventa superata |
 | 9 | Cosa crea un'offerta vinta? | Un progetto In valutazione con cliente, centro di costo, PM, attività dai gruppi e stime manageriali (giorni e costo); il prezzo resta sull'offerta |

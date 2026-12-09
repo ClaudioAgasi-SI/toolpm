@@ -371,6 +371,19 @@ describe('offerte (fase 5)', () => {
     for (const s of [COMM, CONTROLLER, TL_ESTERNO]) expect(stimaOfferta(s, OFFERTA_PM)).toBe(false);
   });
 
+  it('PM del progetto nato dall\'offerta: la vede con gli euro, non la modifica (deciso il 09/12/2026)', () => {
+    const conRisorsa = { ...PM, risorsaId: 'risorsa-pm' };
+    const offerta = { ...OFFERTA_PM, responsabile: { utenteId: 'altri' }, stimatori: [], pmProgetto: ['risorsa-pm'] };
+    expect(vedeOfferta(conRisorsa, offerta)).toBe(true);
+    expect(vedeEuroOfferta(conRisorsa, offerta)).toBe(true);
+    expect(modificaOfferta(conRisorsa, offerta)).toBe(false);
+    expect(stimaOfferta(conRisorsa, offerta)).toBe(false);
+    // Senza progetto collegato, o PM di un altro progetto, niente.
+    expect(vedeOfferta(conRisorsa, { ...offerta, pmProgetto: [] })).toBe(false);
+    expect(vedeOfferta({ ...PM, risorsaId: 'altra' }, offerta)).toBe(false);
+    expect(vedeOfferta(PM, offerta)).toBe(false);
+  });
+
   it('approvazione: un PMSenior, anche sulla revisione preparata da lui (decisione cambiata il 30/11/2026)', () => {
     expect(puoApprovareRevisione(PMSENIOR, { preparataDa: PM.id })).toBe(true);
     expect(puoApprovareRevisione(PMSENIOR, { preparataDa: PMSENIOR.id })).toBe(true);

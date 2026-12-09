@@ -42,6 +42,9 @@ import { TestataOfferta } from './testata-offerta';
         [stimaSalvata]="stimaPulita()"
         (aggiornato)="aggiornato($event)"
       />
+      @if (d.permessi.pmProgetto) {
+        <p class="nota">Sei PM del progetto nato da questa offerta: la consulti in sola lettura per conoscerne il perimetro.</p>
+      }
       @if (!d.permessi.vedeEuro) {
         <p class="nota">Sei tra gli stimatori: stimi i giorni di gruppi e voci; costi, prezzi e margini non sono visibili.</p>
       }

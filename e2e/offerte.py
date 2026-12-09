@@ -291,10 +291,17 @@ with sync_playwright() as pw:
     entra(p, 'pina')
     p.goto(f'{BASE}/consuntivazione/progetti/{pid}')
     expect(p.locator('.offerta')).to_contain_text(nuova['numero'])
-    expect(p.locator('.offerta a')).to_have_count(0)  # pina non è coinvolta nell'offerta: numero senza collegamento
     expect(p.locator('.offerta')).to_contain_text('ricavo previsto 30.000,00 €')
     expect(p.locator('.offerta')).to_contain_text('margine previsto 11.132,80 € (37,1%)')
     p.screenshot(path=f'{SCREENSHOT}/e2e-offerte-scheda.png', full_page=True)
+
+    passo('F4 PM del progetto: apre l\'offerta dalla scheda e la legge, senza poterla modificare')
+    p.locator('.offerta a').click()
+    expect(p.locator('h1')).to_contain_text(nuova['numero'])
+    expect(p.locator('main')).to_contain_text('Sei PM del progetto nato da questa offerta')
+    expect(riquadro(p, 'Costo stimato')).to_have_text('18.867,20 €')
+    expect(p.locator('.barra-stato .azioni')).to_have_count(0)
+    expect(p.locator('input[name=contingenza]')).to_be_disabled()
 
     browser.close()
     print('Prova delle Offerte superata.')

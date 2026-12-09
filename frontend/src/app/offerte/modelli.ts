@@ -235,6 +235,8 @@ export interface PermessiOfferta {
   stima: boolean;
   vedeEuro: boolean;
   cambiaResponsabile: boolean;
+  /** PM del progetto nato dall'offerta: la legge per intero, senza modificarla (deciso il 09/12/2026). */
+  pmProgetto: boolean;
 }
 
 export type Azione = 'inviaInApprovazione' | 'approva' | 'respingi' | 'segnaInviata' | 'nuovaRevisione' | 'vinta' | 'persa' | 'ritira' | 'creaProgetto';

@@ -341,7 +341,7 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
       // Il dettaglio ricalcola con le tariffe di oggi e dà gli stessi numeri.
       const d = await come('cora', `/api/offerte/${offerta._id}`);
       expect(d.body.revisione.totali.costoCentesimi).toBe(1886720);
-      expect(d.body.permessi).toEqual({ modifica: true, stima: true, vedeEuro: true, cambiaResponsabile: false });
+      expect(d.body.permessi).toEqual({ modifica: true, stima: true, vedeEuro: true, cambiaResponsabile: false, pmProgetto: false });
     });
 
     it('controlla i dati della stima', async () => {
@@ -363,7 +363,7 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
       const senzaEuro = (corpo: unknown) => expect(chiavi(corpo).filter((k) => VIETATI.test(k))).toEqual([]);
       const d = await come('tito', `/api/offerte/${offerta._id}`);
       expect(d.status).toBe(200);
-      expect(d.body.permessi).toEqual({ modifica: false, stima: true, vedeEuro: false, cambiaResponsabile: false });
+      expect(d.body.permessi).toEqual({ modifica: false, stima: true, vedeEuro: false, cambiaResponsabile: false, pmProgetto: false });
       senzaEuro(d.body);
       expect(d.body.revisione.totali.giorniConContingenza).toBe(77);
       expect((await invia('tito', 'put', url, { versione: 5, scontoPercento: 0 })).status).toBe(403);
@@ -677,14 +677,26 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
           numero: o.numero,
           titolo: 'Portale ordini F4 bis',
           revisione: 1,
-          visibile: false,
+          visibile: true,
           ricavoPrevistoCentesimi: 3000000,
           costoStimatoCentesimi: 1886720,
           marginePrevistoCentesimi: 1113280,
           marginePrevistoPercento: 37.1,
         });
-        // Paola, PM del progetto ma estranea all'offerta, la vede solo come numero; il controller può aprirla.
         expect((await come('carlo', `/api/consuntivazione/report/progetti/${String(pid)}`)).body.offerta).toMatchObject({ numero: o.numero, visibile: true });
+
+        // Paola, PM del progetto ed estranea all'offerta, la legge per intero ma non la modifica (deciso il 09/12/2026).
+        const letta = await come('paola', base);
+        expect(letta.status).toBe(200);
+        expect(letta.body.permessi).toEqual({ modifica: false, stima: false, vedeEuro: true, cambiaResponsabile: false, pmProgetto: true });
+        expect(letta.body.azioni).toEqual([]);
+        expect(letta.body.revisione.totali.costoCentesimi).toBe(1886720);
+        expect((await come('paola', `${base}/revisioni/1`)).status).toBe(200);
+        expect((await come('paola', '/api/offerte')).body.find((x: { _id: string }) => x._id === o._id)).toMatchObject({ prezzoCentesimi: 3000000 });
+        expect((await invia('paola', 'put', base, { versione: letta.body.offerta.versione, titolo: 'X' })).status).toBe(403);
+        expect((await invia('paola', 'put', `${base}/revisioni/1`, { versione: 1 })).status).toBe(403);
+        // Il TL resta fuori; un PM di un altro progetto pure.
+        expect((await come('tito', base)).status).toBe(404);
       });
 
       it('due creazioni contemporanee: un solo progetto, l\'altra riceve 409', async () => {

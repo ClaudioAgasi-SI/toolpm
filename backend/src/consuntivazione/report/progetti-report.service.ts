@@ -137,8 +137,8 @@ export class ProgettiReportService {
       _id: String(o._id),
       numero: o.numero as string,
       titolo: o.titolo as string,
-      // Il PM del progetto può non vedere l'offerta (la vedono responsabile, stimatori, commerciali, PMSenior, controller).
-      visibile: !!utente && vedeOfferta(utente, o as unknown as OffertaPerPermessi),
+      // Il PM del progetto vede l'offerta (deciso il 09/12/2026); il TL del progetto no.
+      visibile: !!utente && vedeOfferta(utente, { ...(o as unknown as OffertaPerPermessi), pmProgetto: (p.approvatori ?? []).filter((a) => a.profilo === 'PM').map((a) => String(a.risorsaId)) }),
       revisione: (rev?.numero as number | undefined) ?? null,
       ricavoPrevistoCentesimi: t.prezzoCentesimi ?? null,
       costoStimatoCentesimi: t.costoCentesimi ?? null,

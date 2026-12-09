@@ -10,6 +10,7 @@ import { AuditService, differenze } from '../infrastruttura/audit.service.js';
 import { ParametriService } from '../infrastruttura/parametri.service.js';
 import {
   eCommerciale,
+  ePmDelProgettoOfferta,
   ePMSenior,
   modificaOfferta,
   puoEssereResponsabileOfferta,
@@ -25,7 +26,14 @@ import { Offerta, RevisioneOfferta, type StatoOfferta as StatoOffertaTipo, TIPI_
 import { attivitaProposte, codiceLibero, codiceProposto, leggiAttivita, stimeManageriali } from './progetto-da-offerta.js';
 import { gruppiPerCalcolo, leggiGruppi, ruoliDeiGruppi, vistaRevisione } from './stima.js';
 
-type OffertaDoc = Offerta & { _id: mongoose.Types.ObjectId; creatoIl?: Date; creatoDa?: string; modificatoIl?: Date };
+type OffertaDoc = Offerta & {
+  _id: mongoose.Types.ObjectId;
+  creatoIl?: Date;
+  creatoDa?: string;
+  modificatoIl?: Date;
+  /** Risorse PM del progetto nato dall'offerta (aggiunte alla lettura, non salvate). */
+  pmProgetto?: string[];
+};
 type RevisioneDoc = RevisioneOfferta & { _id: mongoose.Types.ObjectId };
 
 interface ParametroOfferte {
@@ -82,9 +90,11 @@ export class OfferteService {
    */
   async elenco(s: Soggetto, filtro: { stato?: string; cliente?: string; testo?: string }) {
     const q: Record<string, unknown> = {};
+    // Progetti nati da offerte di cui il soggetto è PM: ne vede le offerte (deciso il 09/12/2026).
+    const mieiProgetti = await this.progettiDiCuiEPm(s);
     if (!(s.ruoli.includes('controller') || ePMSenior(s) || eCommerciale(s))) {
       const io = new mongoose.Types.ObjectId(s.id);
-      q.$or = [{ 'responsabile.utenteId': io }, { stimatori: io }];
+      q.$or = [{ 'responsabile.utenteId': io }, { stimatori: io }, ...(mieiProgetti.length ? [{ progettoId: { $in: mieiProgetti } }] : [])];
     }
     if (filtro.stato) q.stato = filtro.stato;
     if (filtro.cliente) q.clienteId = objectId(filtro.cliente, 'cliente');
@@ -98,9 +108,10 @@ export class OfferteService {
       ? await this.revisioni.find({ $or: correnti }, { offertaId: 1, totali: 1, stato: 1 }).lean<RevisioneDoc[]>().exec()
       : [];
     const perOfferta = new Map(revisioni.map((r) => [String(r.offertaId), r]));
+    const miei = new Set(mieiProgetti.map(String));
     return offerte.map((o) => {
       const t = perOfferta.get(String(o._id))?.totali;
-      const euro = vedeEuroOfferta(s, o);
+      const euro = vedeEuroOfferta(s, { responsabile: o.responsabile, stimatori: o.stimatori, pmProgetto: o.progettoId && miei.has(String(o.progettoId)) && s.risorsaId ? [s.risorsaId] : [] });
       return {
         ...vistaOfferta(o),
         giorniConContingenza: t?.giorniConContingenza ?? 0,
@@ -161,7 +172,7 @@ export class OfferteService {
         giorniConContingenza: r.totali?.giorniConContingenza ?? 0,
         ...(euro ? { prezzoCentesimi: r.totali?.prezzoCentesimi ?? null, marginePercento: r.totali?.marginePercento ?? null } : {}),
       })),
-      permessi: { modifica: modificaOfferta(s, o), stima: stimaOfferta(s, o), vedeEuro: euro, cambiaResponsabile: ePMSenior(s) },
+      permessi: { modifica: modificaOfferta(s, o), stima: stimaOfferta(s, o), vedeEuro: euro, cambiaResponsabile: ePMSenior(s), pmProgetto: ePmDelProgettoOfferta(s, o) && !modificaOfferta(s, o) },
       azioni: azioniPossibili(s, o, corrente),
       notaAzioni: notaApprovazione(s, o, corrente),
       motiviPerdita: (await this.parametroOfferte()).motiviPerdita,
@@ -583,9 +594,20 @@ export class OfferteService {
   private async trovaVisibile(s: Soggetto, id: string) {
     const _id = idRotta(id);
     const o = _id ? await this.offerte.findById(_id).lean<OffertaDoc>().exec() : null;
+    if (o?.progettoId) {
+      const p = await this.progetti.findById(o.progettoId, { approvatori: 1 }).lean().exec();
+      o.pmProgetto = (p?.approvatori ?? []).filter((a) => a.profilo === 'PM').map((a) => String(a.risorsaId));
+    }
     // Chi non la vede riceve 404 come se non esistesse: non si scopre nemmeno il numero.
     if (!o || !vedeOfferta(s, o)) throw new NotFoundException(`Offerta ${id} non trovata`);
     return o;
+  }
+
+  /** Progetti nati da un'offerta in cui il soggetto è approvatore con profilo PM. */
+  private async progettiDiCuiEPm(s: Soggetto): Promise<mongoose.Types.ObjectId[]> {
+    if (!s.risorsaId || !mongoose.isValidObjectId(s.risorsaId)) return [];
+    const r = new mongoose.Types.ObjectId(s.risorsaId);
+    return (await this.progetti.find({ offertaId: { $exists: true }, approvatori: { $elemMatch: { risorsaId: r, profilo: 'PM' } } }, { _id: 1 }).lean().exec()).map((p) => p._id);
   }
 
   private async trovaRevisione(o: OffertaDoc, n: string) {

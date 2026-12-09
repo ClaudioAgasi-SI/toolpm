@@ -357,6 +357,8 @@ export function vedeEuroProgetto(s: Soggetto, progetto: ProgettoPerPermessi): bo
 export interface OffertaPerPermessi {
   responsabile: { utenteId: string | { toString(): string } };
   stimatori?: readonly (string | { toString(): string })[];
+  /** Risorse PM (approvatori con profilo PM) del progetto nato dall'offerta vinta, se c'è (fase 5, F4). */
+  pmProgetto?: readonly (string | { toString(): string })[];
 }
 
 /** Ruolo del soggetto sull'offerta: responsabile, stimatore o nessuno. */
@@ -365,17 +367,28 @@ export function ruoloSullOfferta(s: Soggetto, o: OffertaPerPermessi): 'responsab
   return (o.stimatori ?? []).some((x) => id(x) === s.id) ? 'stimatore' : null;
 }
 
-/** Vede l'offerta: controller, PMSenior e commerciali tutte; PM e TL quelle dove sono responsabili o stimatori. */
-export function vedeOfferta(s: Soggetto, o: OffertaPerPermessi): boolean {
-  return s.ruoli.includes('controller') || ePMSenior(s) || eCommerciale(s) || ruoloSullOfferta(s, o) !== null;
+/**
+ * PM del progetto nato dall'offerta: la legge per intero (euro compresi) per conoscere il perimetro del
+ * progetto, ma non la modifica (deciso il 09/12/2026).
+ */
+export function ePmDelProgettoOfferta(s: Soggetto, o: OffertaPerPermessi): boolean {
+  return !!s.risorsaId && (o.pmProgetto ?? []).some((x) => id(x) === s.risorsaId);
 }
 
 /**
- * Costi, prezzi e margini dell'offerta: il responsabile se è PM, PMSenior o commerciale, i PMSenior e il controller.
- * Mai gli stimatori (TL) né un commerciale su un'offerta altrui.
+ * Vede l'offerta: controller, PMSenior e commerciali tutte; PM e TL quelle dove sono responsabili o stimatori;
+ * i PM del progetto nato dall'offerta.
+ */
+export function vedeOfferta(s: Soggetto, o: OffertaPerPermessi): boolean {
+  return s.ruoli.includes('controller') || ePMSenior(s) || eCommerciale(s) || ruoloSullOfferta(s, o) !== null || ePmDelProgettoOfferta(s, o);
+}
+
+/**
+ * Costi, prezzi e margini dell'offerta: il responsabile se è PM, PMSenior o commerciale, i PMSenior, il controller
+ * e i PM del progetto nato dall'offerta. Mai gli stimatori (TL) né un commerciale su un'offerta altrui.
  */
 export function vedeEuroOfferta(s: Soggetto, o: OffertaPerPermessi): boolean {
-  if (s.ruoli.includes('controller') || ePMSenior(s)) return true;
+  if (s.ruoli.includes('controller') || ePMSenior(s) || ePmDelProgettoOfferta(s, o)) return true;
   return ruoloSullOfferta(s, o) === 'responsabile' && (eCommerciale(s) || ePMoPMSenior(s));
 }
 
