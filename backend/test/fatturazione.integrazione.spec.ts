@@ -2,6 +2,7 @@
  * Test di integrazione della fase 6 (Fatturazione e SAL) contro un MongoDB vero (replica set).
  * G0: migrazione 012 (collection, validatori, indici, parametro "fatturazione"), parametro modificabile dal
  *     controller con i controlli, permesso della sezione in /api/auth/me.
+ * G1: milestone di progetto (chi le vede, chi le gestisce, ciclo, ritardo, versione, storico).
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -32,7 +33,12 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
     { nome: 'tito', abilitazione: 'TL', ruoli: ['risorsa'] },
     { nome: 'carlo', abilitazione: null, ruoli: ['risorsa', 'controller'] },
     { nome: 'rita', abilitazione: null, ruoli: ['risorsa'] },
+    { nome: 'sara', abilitazione: 'PMSenior', ruoli: ['risorsa'] },
+    { nome: 'pino', abilitazione: 'PM', ruoli: ['risorsa'] },
+    { nome: 'ugo', abilitazione: null, ruoli: ['risorsa', 'commerciale'] },
   ];
+  const utente: Record<string, mongoose.Types.ObjectId> = {};
+  const risorsa: Record<string, mongoose.Types.ObjectId> = {};
   const api = () => request(app.getHttpServer());
   const accedi = async (nome: string) => {
     const r = await api().post('/api/auth/login').send({ email: `${nome}@prova.it`, password: 'password-di-prova' });
@@ -52,14 +58,16 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
     }
     const hash = await cifraPassword('password-di-prova');
     for (const p of PERSONE) {
-      await db.collection('utenti').insertOne({
+      risorsa[p.nome] = (await db.collection('risorse').insertOne({ cognome: p.nome.toUpperCase(), nome: p.nome, email: `${p.nome}@prova.it` })).insertedId;
+      utente[p.nome] = (await db.collection('utenti').insertOne({
         email: `${p.nome}@prova.it`,
         passwordHash: hash,
         abilitazione: p.abilitazione,
         ruoli: p.ruoli,
         attivo: true,
         deveCambiarePassword: false,
-      });
+        risorsaId: risorsa[p.nome],
+      })).insertedId;
     }
     const { AppModule } = await import('../src/app.module.js');
     const modulo = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -154,6 +162,102 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
       expect(await vede('tito')).toBe(true);
       expect(await vede('carlo')).toBe(true);
       expect(await vede('rita')).toBe(false);
+    });
+  });
+
+  describe('G1 — milestone di progetto', () => {
+    let progetto: string;
+    let altro: string;
+    let attivita: Record<string, string>;
+    const url = () => `/api/fatturazione/progetti/${progetto}/milestone`;
+    const get = (chi: string, u = url()) => api().get(u).set('Cookie', cookie[chi]);
+    const post = (chi: string, u: string, body: object = {}) => api().post(u).set('Cookie', cookie[chi]).send(body);
+    const put = (chi: string, id: string, body: object) => api().put(`/api/fatturazione/milestone/${id}`).set('Cookie', cookie[chi]).send(body);
+
+    beforeAll(async () => {
+      const cliente = (await db.collection('clienti').insertOne({ codice: 'ACME', ragioneSociale: 'Acme S.p.A.', attivo: true })).insertedId;
+      const centro = (await db.collection('centri_costo').insertOne({ codice: 'CDC-FAT', descrizione: 'Fatturazione', attivo: true })).insertedId;
+      const base = { clienteId: cliente, centroCostoId: centro, soloSuAttivita: false, stato: 'inCorso', percentualeCompletamento: 0, stime: {} };
+      const pid = (
+        await db.collection('progetti').insertOne({
+          ...base,
+          codice: 'PORT',
+          titolo: 'Portale ordini',
+          approvatori: [
+            { risorsaId: risorsa.paola, profilo: 'PM' },
+            { risorsaId: risorsa.tito, profilo: 'TL' },
+          ],
+        })
+      ).insertedId;
+      const altroId = (await db.collection('progetti').insertOne({ ...base, codice: 'ALTRO', titolo: 'Altro', approvatori: [{ risorsaId: risorsa.pino, profilo: 'PM' }] })).insertedId;
+      progetto = pid.toHexString();
+      altro = altroId.toHexString();
+      attivita = {};
+      for (const [codice, p] of [['ANAL', pid], ['SVIL', pid], ['EXT', altroId]] as const) {
+        attivita[codice] = (await db.collection('attivita').insertOne({ progettoId: p, codice, descrizione: codice, stato: 'attiva', stimaGiorni: 10, percentualeCompletamento: 0, risorseAssegnateIds: [] })).insertedId.toHexString();
+      }
+      // cora è responsabile di un'offerta del cliente ACME: come commerciale ne vede i progetti; ugo no.
+      await db.collection('offerte').insertOne({ numero: 'OFF-2026-9001', clienteId: cliente, titolo: 'Portale', tipo: 'corpo', stato: 'vinta', responsabile: { utenteId: utente.cora } }, { bypassDocumentValidation: true });
+    });
+
+    it('il PM del progetto pianifica le milestone, con numero progressivo e attività del progetto', async () => {
+      const a = await post('paola', url(), { nome: 'Rilascio 1', dataPrevista: '2027-02-15', attivitaIds: [attivita.ANAL, attivita.SVIL] });
+      expect(a.status).toBe(201);
+      expect(a.body).toMatchObject({ numero: 1, nome: 'Rilascio 1', stato: 'pianificata', versione: 1, azioni: ['modifica', 'raggiunta', 'annulla'] });
+      const b = await post('sara', url(), { nome: 'Collaudo', descrizione: 'Con il cliente', dataPrevista: '2027-03-31' });
+      expect(b.body.numero).toBe(2);
+      expect((await post('paola', url(), { nome: 'X', dataPrevista: '2027-03-31', attivitaIds: [attivita.EXT] })).status).toBe(400);
+      expect((await post('paola', url(), { nome: 'X' })).status).toBe(400);
+      for (const chi of ['tito', 'carlo', 'cora']) expect((await post(chi, url(), { nome: 'X', dataPrevista: '2027-03-31' })).status).toBe(403);
+      expect((await post('pino', url(), { nome: 'X', dataPrevista: '2027-03-31' })).status).toBe(404);
+    });
+
+    it('le leggono TL, controller, PMSenior e il commerciale del cliente; gli altri no', async () => {
+      const t = await get('tito');
+      expect(t.status).toBe(200);
+      expect(t.body.permessi).toEqual({ gestisce: false });
+      expect(t.body.milestone.map((m: { nome: string }) => m.nome)).toEqual(['Rilascio 1', 'Collaudo']);
+      expect(t.body.milestone[0].azioni).toEqual([]);
+      for (const chi of ['carlo', 'sara', 'cora']) expect((await get(chi)).status).toBe(200);
+      expect((await get('paola')).body.permessi).toEqual({ gestisce: true });
+      expect((await get('ugo')).status).toBe(404);
+      expect((await get('pino')).status).toBe(404);
+      expect((await get('rita')).status).toBe(403);
+      expect((await get('paola', `/api/fatturazione/progetti/${altro}/milestone`)).status).toBe(404);
+      expect((await get('paola', '/api/fatturazione/progetti/nonvalido/milestone')).status).toBe(404);
+    });
+
+    it('modifica con la versione; ritardo; raggiunta, annullata e ripristinata', async () => {
+      const [r1, coll] = (await get('paola')).body.milestone as { _id: string; versione: number }[];
+      expect((await put('paola', r1._id, { versione: 1, dataPrevista: '2026-12-01' })).body).toMatchObject({ versione: 2, inRitardo: true });
+      expect((await put('paola', r1._id, { versione: 1, nome: 'Vecchia' })).status).toBe(409);
+      expect((await put('tito', r1._id, { versione: 2, nome: 'Del TL' })).status).toBe(403);
+      expect((await put('paola', r1._id, { versione: 2 })).status).toBe(400);
+
+      const futuro = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+      expect((await post('paola', `/api/fatturazione/milestone/${r1._id}/raggiunta`, { dataEffettiva: futuro })).status).toBe(400);
+      const r = await post('paola', `/api/fatturazione/milestone/${r1._id}/raggiunta`, { dataEffettiva: '2026-12-03' });
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ stato: 'raggiunta', inRitardo: false, scostamentoGiorni: 2, azioni: ['ripristina'] });
+      expect((await post('paola', `/api/fatturazione/milestone/${r1._id}/raggiunta`)).status).toBe(409);
+      expect((await put('paola', r1._id, { versione: r.body.versione, nome: 'Dopo' })).status).toBe(409);
+      expect((await post('paola', `/api/fatturazione/milestone/${r1._id}/ripristina`)).body).toMatchObject({ stato: 'pianificata', dataEffettiva: null });
+
+      expect((await post('paola', `/api/fatturazione/milestone/${coll._id}/annulla`, {})).status).toBe(400);
+      const a = await post('sara', `/api/fatturazione/milestone/${coll._id}/annulla`, { motivo: 'Tolta dal perimetro' });
+      expect(a.body).toMatchObject({ stato: 'annullata', annullamento: { motivo: 'Tolta dal perimetro' } });
+      expect((await post('carlo', `/api/fatturazione/milestone/${coll._id}/ripristina`)).status).toBe(403);
+      expect((await post('paola', `/api/fatturazione/milestone/${coll._id}/ripristina`)).body).toMatchObject({ stato: 'pianificata', annullamento: null });
+    });
+
+    it('ogni modifica è nello Storico, con il nome della milestone', async () => {
+      const r = await api().get('/api/consuntivazione/storico?collezione=milestone_progetto').set('Cookie', cookie.carlo);
+      expect(r.status).toBe(200);
+      const voci = r.body.voci as { documento: string; operazione: string }[];
+      expect(voci.map((v) => v.operazione).sort()).toEqual(
+        ['creazione', 'creazione', 'modifica', 'stato: annullata', 'stato: pianificata', 'stato: pianificata', 'stato: raggiunta'].sort(),
+      );
+      expect(new Set(voci.map((v) => v.documento))).toEqual(new Set(['PORT · M1 Rilascio 1', 'PORT · M2 Collaudo']));
     });
   });
 });

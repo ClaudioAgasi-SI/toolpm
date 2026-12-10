@@ -9,7 +9,7 @@ Piano di lavoro per la sezione **Fatturazione e SAL**, come descritta in [analis
 | Blocco | Stato | Note |
 | --- | --- | --- |
 | G0 — Preparazione | Fatto | Migrazione `012-fatturazione` (5 collection con validatori e indici, parametro `fatturazione` con validatore), permesso globale `vedereFatturazione` e regole per progetto (`vedeFatturazioneProgetto`, `vedeEuroFatturazione`, `gestisceFatturazione`, `gestisceMilestone`, `segnaFatturato`, `annullaRata`, `correggePianoConfermato`) con test, modulo `/api/fatturazione` vuoto, sezione **Fatturazione e SAL** nel menu con la pagina iniziale (chi non ha il permesso torna alla home). Test: 353 backend, 32 frontend. Sul PC: migrazione 012. |
-| G1 — Milestone di progetto | Da fare | |
+| G1 — Milestone di progetto | Fatto | Regole pure con test (`milestone.ts`), `AccessoFatturazioneService` (progetto e permessi, clienti del commerciale), API sotto `/api/fatturazione` (elenco, nuova, modifica con versione, raggiunta, annulla, ripristina), storico con etichetta "CODICE · M1 Nome". Sezione **Milestone di progetto** nella pagina del progetto (Anagrafiche › Progetti, sotto le attività: la pagina non ha linguette), con ritardo e scarto della consegna. Nuova prova nel browser `e2e/fatturazione.py`. Test: 362 backend, 34 frontend. Nessuna migrazione |
 | G2 — Piano di fatturazione | Da fare | |
 | G3 — Rate: ciclo e Da fatturare | Da fare | |
 | G4 — Consuntivo mensile e ricavo maturato | Da fare | |
@@ -61,7 +61,7 @@ Si procede da G0 a G7 in quest'ordine. G0 prepara tutto; G1 (milestone) e G2 (pi
 ### G1 — Milestone di progetto
 
 - Milestone con nome, descrizione, attività, data prevista; raggiunta con data effettiva; annullata.
-- Linguetta **Milestone** nella scheda del progetto, con quelle in ritardo evidenziate; storico.
+- Sezione **Milestone di progetto** nella pagina del progetto (sotto le attività), con quelle in ritardo evidenziate; storico.
 
 **Fatto quando:** il PM pianifica e segna le milestone del suo progetto; il TL le legge; nessun altro le modifica.
 

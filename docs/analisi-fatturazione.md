@@ -170,7 +170,7 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 | Pagina | Percorso | Cosa mostra |
 | --- | --- | --- |
 | Inizio | `/fatturazione` | Le funzioni del profilo, il totale da fatturare del mese |
-| Milestone di progetto | linguetta della scheda del progetto | Milestone pianificate e raggiunte, quelle in ritardo evidenziate; le rate legate a ciascuna |
+| Milestone di progetto | sezione della pagina del progetto (Anagrafiche › Progetti), sotto le attività | Milestone pianificate e raggiunte, quelle in ritardo evidenziate; le rate legate a ciascuna |
 | Piano di fatturazione | `/fatturazione/progetti/:id` | Accordi, rate con stato e condizione, pacchetti con consumo e residuo; anche dalla scheda del progetto |
 | SAL | `/fatturazione/sal/:id` | Avanzamento per attività, milestone di progetto, importi facoltativi, ciclo e Word |
 | Da fatturare | `/fatturazione/da-fatturare` | Rate pronte per la fattura, con selezione multipla per segnarle fatturate |
@@ -197,7 +197,7 @@ Tutte e quindici le decisioni sono confermate (09/12/2026); la 3 e la 7 con le m
 | 12 | SAL dei progetti a consuntivo | Il SAL per il cliente resta disponibile per ogni progetto; per gli accordi a consuntivo si aggiunge il rendiconto mensile in Excel (giornate per ruolo e per attività) da allegare alla fattura |
 | 13 | Milestone di progetto e milestone di fatturazione | Due pianificazioni separate. Le milestone di progetto (sviluppi, consegne) finiscono nel SAL; le rate hanno date e condizioni proprie |
 | 14 | Legame tra una rata e una milestone di progetto o un SAL | Facoltativo, scelto rata per rata; di base nessun legame (la rata segue la sua data o il via libera manuale) |
-| 15 | Dove si gestiscono le milestone di progetto | In una linguetta della scheda del progetto, perché servono anche senza fatturazione; la Fatturazione le legge |
+| 15 | Dove si gestiscono le milestone di progetto | Nella pagina del progetto (Anagrafiche › Progetti, sezione sotto le attività: la pagina non ha linguette), perché servono anche senza fatturazione; la Fatturazione le legge |
 
 ## Fuori perimetro
 

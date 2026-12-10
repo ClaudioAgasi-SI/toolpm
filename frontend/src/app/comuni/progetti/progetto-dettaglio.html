@@ -227,6 +227,13 @@
       <p class="nota">Le attività le gestiscono TL e PM del progetto e i PMSenior; la percentuale di un'attività anche le risorse assegnate.</p>
     </section>
 
+    <!-- Milestone di progetto (fase 6, G1): compare solo a chi vede la fatturazione del progetto -->
+    @if (progetto(); as p) {
+      @if (sessione.puo('vedereFatturazione')) {
+        <app-milestone-progetto [progettoId]="p._id!" [attivita]="attivitaPerMilestone()" />
+      }
+    }
+
     <!-- Storico -->
     <section class="blocco">
       <h2>Storico del completamento</h2>

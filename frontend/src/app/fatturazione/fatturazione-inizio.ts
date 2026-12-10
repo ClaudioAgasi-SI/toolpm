@@ -11,7 +11,7 @@ interface Voce {
 
 /**
  * Pagina iniziale della sezione Fatturazione e SAL (fase 6): mostra a ciascuno le funzioni che lo riguardano.
- * Le voci senza percorso arrivano con i blocchi G1–G6 del piano.
+ * Le voci senza percorso arrivano con i blocchi G2–G6 del piano; le milestone (G1) stanno nella pagina del progetto.
  */
 @Component({
   selector: 'app-fatturazione-inizio',
@@ -66,8 +66,9 @@ export class FatturazioneInizio {
       {
         titolo: 'Milestone di progetto',
         descrizione: pm
-          ? 'Sviluppi, rilasci e consegne dei tuoi progetti, nella scheda del progetto; finiscono nel SAL.'
-          : 'Sviluppi, rilasci e consegne dei progetti, nella scheda del progetto.',
+          ? 'Sviluppi, rilasci e consegne dei tuoi progetti, nella pagina del progetto (Anagrafiche › Progetti); finiscono nel SAL.'
+          : 'Sviluppi, rilasci e consegne dei progetti, nella pagina del progetto (Anagrafiche › Progetti).',
+        percorso: '/comuni/progetti',
       },
       {
         titolo: 'Piani di fatturazione',

@@ -298,13 +298,14 @@ Chi scrive nello storico (`AuditService.registra` nella stessa transazione della
 | `tariffe_standard`, `tariffe_personalizzate` | `creazione`, `modifica`, `cancellazione` |
 | `listino_vendita` (fase 5) | `creazione`, `modifica`, `cancellazione` |
 | `offerte` (fase 5) | `creazione`, `modifica` (testata), `stato: <nuovo stato>` (con revisione, prezzo e margine, nota o motivo), `progetto` (progetto creato dall'offerta vinta) |
+| `milestone_progetto` (fase 6) | `creazione`, `modifica`, `stato: raggiunta` (con la data effettiva), `stato: annullata` (con il motivo), `stato: pianificata` |
 | `offerte_revisioni` (fase 5) | `modifica` della stima: giorni, gruppi, contingenza, sconto, prezzo a corpo, condizioni |
 
 La funzione `differenze(prima, dopo, tolti)` di `audit.service.ts` tiene i soli campi cambiati. Le percentuali di completamento hanno già il loro storico (`avanzamenti`).
 
 | Metodo | Percorso | Permesso | Note |
 |---|---|---|---|
-| GET | `/storico?collezione=&documento=&riga=&operazione=&utente=&da=&a=&limite=` | `consultareStorico` (controller e PMSenior) | Voci dalla più recente (predefinite 200, al massimo 1000; `troncato`), con `nomeUtente` e `documento` leggibile (risorsa e giorno, codice del progetto, progetto › attività, codice della tipologia, nome del mese; dalla fase 5 "ruolo · cliente · dal" per il listino, numero dell'offerta e "OFF-… rev n" per le stime) |
+| GET | `/storico?collezione=&documento=&riga=&operazione=&utente=&da=&a=&limite=` | `consultareStorico` (controller e PMSenior) | Voci dalla più recente (predefinite 200, al massimo 1000; `troncato`), con `nomeUtente` e `documento` leggibile (risorsa e giorno, codice del progetto, progetto › attività, codice della tipologia, nome del mese; dalla fase 5 "ruolo · cliente · dal" per il listino, numero dell'offerta e "OFF-… rev n" per le stime; dalla fase 6 "CODICE · M1 Nome" per le milestone di progetto) |
 | GET | `/storico/riga/:rigaId` | accesso | Cronologia di una riga di consuntivo, dalla più vecchia, per la risorsa, gli approvatori del progetto, controller e PMSenior; delle voci su più righe resta l'elemento della riga; i `ricalcolo` (con importi) solo a controller, PMSenior e PM del progetto. 404 se la riga non esiste, 403 per gli altri |
 
 ## Modulo Consuntivazione: report (fase 4)
@@ -507,6 +508,19 @@ Sezione Fatturazione e SAL; analisi in [analisi-fatturazione.md](analisi-fattura
 
 - **Preparazione (blocco G0).** Modulo registrato sotto `/api/fatturazione`, ancora senza endpoint; migrazione `012-fatturazione` (vedi [database.md](database.md)); parametro `fatturazione` con il suo validatore in `parametri.controller.ts` (`sogliaPacchettoPercento` 1–100, `mesiCanoni` 1–36, `avanzamentoVecchioGiorni` 1–365, tutti interi).
 - **Permessi** (`src/permessi/regole.ts`): globale `vedereFatturazione` (chi ha un'abilitazione, controller, commerciale; quali progetti lo decide il progetto). Per progetto, con `ProgettoPerFatturazione` (approvatori e `clienteId`) e, per il commerciale, l'insieme dei clienti di cui è responsabile di almeno un'offerta (decisione 9): `vedeFatturazioneProgetto` (approvatori TL e PM, PMSenior, controller, commerciale del cliente), `vedeEuroFatturazione` (come sopra ma mai il TL), `gestisceFatturazione` e `gestisceMilestone` (PM del progetto e PMSenior), `segnaFatturato`, `annullaRata` e `correggePianoConfermato` (PM del progetto, PMSenior e controller; decisione 3).
+- **Accesso** (`accesso.service.ts`, `AccessoFatturazioneService`): legge il progetto (codice, titolo, cliente, centro di costo, approvatori, stato, completamento) e i permessi di chi chiede; per il commerciale i clienti di cui è responsabile di almeno un'offerta (`distinct` su `offerte.responsabile.utenteId`). 404 se il progetto non esiste o chi chiede non ne vede la fatturazione.
+- **Milestone di progetto (blocco G1)** (`milestone/`: regole pure in `milestone.ts` con test — lettura dei dati, ritardo, scostamento in giorni, data effettiva mai futura, azioni per stato, ordine — schema `MilestoneProgetto`, servizio e controller). Tutti gli endpoint chiedono `vedereFatturazione`; leggere chiede `vedeFatturazioneProgetto`, cambiare `gestisceMilestone` (403 altrimenti). Ogni modifica va nello storico (`milestone_progetto`: `creazione`, `modifica`, `stato: raggiunta`, `stato: annullata`, `stato: pianificata`), con l'etichetta "CODICE · M1 Nome".
+
+  | Metodo | Percorso | Cosa fa |
+  |---|---|---|
+  | GET | `/api/fatturazione/progetti/:id/milestone` | Milestone del progetto per data prevista (poi numero), con `inRitardo` (pianificata con la data passata), `scostamentoGiorni` (giorni di ritardo, o scarto della consegna: negativo = in anticipo), `azioni` possibili per chi legge; `permessi` {gestisce} |
+  | POST | `/api/fatturazione/progetti/:id/milestone` | Nuova milestone {nome, descrizione, attivitaIds, dataPrevista}: numero progressivo nel progetto (unico; due creazioni simultanee riprovano una volta); attività solo del progetto (400) |
+  | PUT | `/api/fatturazione/milestone/:id` | Modifica di una milestone pianificata, solo i campi inviati, con `versione` (409 se superata o non più pianificata) |
+  | POST | `/api/fatturazione/milestone/:id/raggiunta` | Raggiunta con `dataEffettiva` (di solito oggi, mai futura: 400) |
+  | POST | `/api/fatturazione/milestone/:id/annulla` | Annullata con `motivo` obbligatorio |
+  | POST | `/api/fatturazione/milestone/:id/ripristina` | Da raggiunta o annullata di nuovo pianificata |
+
+  I passaggi di stato aggiornano solo se lo stato è ancora quello atteso (409 a chi arriva secondo).
 
 ### Health — `/api/health`
 

@@ -18,6 +18,7 @@ import {
   type VoceAnagrafica,
 } from '../modelli';
 import { eProgettoPM, gestisceProgetto, PASSAGGI, puoPercentualeAttivita } from '../permessi';
+import { MilestoneProgetto } from '../../fatturazione/milestone-progetto';
 
 interface ModuloProgetto {
   codice: string;
@@ -49,7 +50,7 @@ interface RigaAttivita {
  */
 @Component({
   selector: 'app-progetto-dettaglio',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, MilestoneProgetto],
   templateUrl: './progetto-dettaglio.html',
   styles: `
     .navigazione { display: flex; justify-content: space-between; }
@@ -82,6 +83,10 @@ export class ProgettoDettaglio {
   protected nuovaAttivita = { codice: '', descrizione: '', stimaGiorni: null as number | null };
 
   protected readonly nuovo = computed(() => this.id() === 'nuovo');
+  /** Attività da proporre nelle milestone di progetto (fase 6, G1). */
+  protected readonly attivitaPerMilestone = computed(() =>
+    this.attivita().map((r) => ({ _id: r.attivita._id!, codice: r.attivita.codice, descrizione: r.attivita.descrizione })),
+  );
   protected readonly gestisce = computed(() => this.nuovo() ? this.sessione.puo('creareProgetto') : !!this.progetto() && gestisceProgetto(this.sessione.utente(), this.progetto()!));
   protected readonly pm = computed(() => !!this.progetto() && eProgettoPM(this.sessione.utente(), this.progetto()!));
   /** Stime in euro: il backend le manda solo a chi gestisce il progetto e al controller. */
