@@ -11,7 +11,7 @@ interface Voce {
 
 /**
  * Pagina iniziale della sezione Fatturazione e SAL (fase 6): mostra a ciascuno le funzioni che lo riguardano.
- * Le voci senza percorso arrivano con i blocchi G2–G6 del piano; le milestone (G1) stanno nella pagina del progetto.
+ * Le voci senza percorso arrivano con i blocchi G3–G6 del piano; le milestone (G1) stanno nella pagina del progetto.
  */
 @Component({
   selector: 'app-fatturazione-inizio',
@@ -75,6 +75,7 @@ export class FatturazioneInizio {
         descrizione: pm
           ? 'Accordi a corpo, a consuntivo, a pacchetto e a canone dei tuoi progetti, con le rate.'
           : 'Accordi e rate dei progetti che segui.',
+        percorso: 'progetti',
       },
     ];
     if (pm || controller || commerciale) {

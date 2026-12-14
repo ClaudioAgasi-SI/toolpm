@@ -8,6 +8,7 @@ import { Risorsa } from '../comuni/schemi/risorsa.schema.js';
 import { codice as leggiCodice, corpo, data, idRotta, numero, objectId, presente, testo } from '../comuni/validazione.js';
 import { AuditService, differenze } from '../infrastruttura/audit.service.js';
 import { ParametriService } from '../infrastruttura/parametri.service.js';
+import { PianiService } from '../fatturazione/piani/piani.service.js';
 import {
   eCommerciale,
   ePmDelProgettoOfferta,
@@ -72,6 +73,7 @@ export class OfferteService {
     private readonly listino: ListinoService,
     private readonly audit: AuditService,
     private readonly parametri: ParametriService,
+    private readonly piani: PianiService,
   ) {}
 
   /** Persone attive da proporre come responsabile o stimatore. */
@@ -503,6 +505,7 @@ export class OfferteService {
    */
   async creaProgetto(s: Soggetto, id: string, body: unknown) {
     const anteprima = await this.anteprimaProgetto(s, id);
+    const { o, rev } = await this.offertaPerProgetto(s, id);
     const p = anteprima.proposta;
     const c = corpo(body);
     const codice = presente(c, 'codice') ? leggiCodice(c.codice) : p.codice;
@@ -539,6 +542,20 @@ export class OfferteService {
         await this.progetti.create([dati], { session });
         await this.audit.registra({ collezione: 'progetti', documentoId: progettoId, operazione: 'creazione', dopo: { ...dati, daOfferta: anteprima.offerta.numero } }, session);
         await this.audit.registra({ collezione: 'offerte', documentoId: dati.offertaId, operazione: 'progetto', dopo: { progettoId, codice } }, session);
+        // Fase 6 (G2, RF-02): con il progetto nasce la bozza del piano di fatturazione, dal tipo dell'offerta.
+        await this.piani.creaDaOfferta(
+          progettoId,
+          dati.offertaId,
+          {
+            numero: o.numero,
+            tipo: o.tipo,
+            scontoPercento: rev.scontoPercento,
+            prezzoCentesimi: rev.totali!.prezzoCentesimi,
+            giorniConContingenza: rev.totali!.giorniConContingenza,
+            tariffe: (rev.tariffe ?? []).map((t) => ({ ruoloId: t.ruoloId, venditaCentesimiGiorno: t.venditaCentesimiGiorno })),
+          },
+          session,
+        );
       });
     } catch (e) {
       if ((e as { code?: number }).code === 11000) throw new ConflictException(`Esiste già un progetto con codice ${codice}`);

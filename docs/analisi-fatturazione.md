@@ -155,12 +155,13 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 | --- | --- | --- | --- |
 | GET, POST, PUT | `/progetti/:id/milestone`, `/milestone/:id` | chi vede il progetto (lettura); PM del progetto, PMSenior | Milestone di progetto: elenco, nuova, modifica (con `versione`) |
 | POST | `/milestone/:id/raggiunta` | PM del progetto, PMSenior | Segna la milestone raggiunta (data effettiva); rende da fatturare le rate legate a lei |
+| GET | `/piani` | `vedereFatturazione` | Progetti visibili con stato del piano e conto delle rate (pagina "Piani di fatturazione") |
 | GET | `/progetti/:id/piano` | chi vede il progetto | Piano con accordi, rate e totali (importi tolti a chi non vede gli euro) |
 | PUT | `/progetti/:id/piano` | PM del progetto, PMSenior | Salva la bozza (con `versione`, 409 se cambiata) |
 | POST | `/progetti/:id/piano/conferma` | PM del progetto, PMSenior | Conferma il piano dopo i controlli (somma delle rate, date) |
 | POST | `/rate/:id/pronta` | PM del progetto, PMSenior, controller | Via libera manuale: la rata diventa da fatturare |
 | POST | `/rate/:id/fatturata` | controller, PMSenior, PM del progetto | Segna fatturata (data, numero, importo, nota); anche `/rate/fatturate` per più rate |
-| POST | `/rate/:id/storno`, `/rate/:id/annulla` | controller, PMSenior, PM del progetto (storno); PM e controller (annulla) | Riporta a da fatturare; annulla con motivo |
+| POST | `/rate/:id/storno`, `/rate/:id/annulla`, `/rate/:id/ripristina` | controller, PMSenior, PM del progetto | Riporta a da fatturare; toglie con il motivo; rimette una rata tolta |
 | GET | `/rate?stato=&mese=&cliente=&centroCosto=&modalita=&formato=` | `vedereFatturazione` | Da fatturare e scadenzario; con `formato` Excel o CSV |
 | GET, POST | `/progetti/:id/sal`, `/sal/:id/{invio,esito}` | PM del progetto, PMSenior | SAL per il cliente e il suo ciclo |
 | GET | `/sal/:id/esporta?formato=docx` | chi vede il progetto (importi solo se mostrati e visibili) | SAL in Word, senza costi né margini |
@@ -170,6 +171,7 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 | Pagina | Percorso | Cosa mostra |
 | --- | --- | --- |
 | Inizio | `/fatturazione` | Le funzioni del profilo, il totale da fatturare del mese |
+| Piani di fatturazione | `/fatturazione/progetti` | Progetti con lo stato del piano, gli accordi, il valore e il conto delle rate |
 | Milestone di progetto | sezione della pagina del progetto (Anagrafiche › Progetti), sotto le attività | Milestone pianificate e raggiunte, quelle in ritardo evidenziate; le rate legate a ciascuna |
 | Piano di fatturazione | `/fatturazione/progetti/:id` | Accordi, rate con stato e condizione, pacchetti con consumo e residuo; anche dalla scheda del progetto |
 | SAL | `/fatturazione/sal/:id` | Avanzamento per attività, milestone di progetto, importi facoltativi, ciclo e Word |

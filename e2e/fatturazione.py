@@ -3,6 +3,11 @@ Prova nel browser della Fatturazione e SAL (fase 6).
 G1: milestone di progetto nella pagina del progetto ALFA (Anagrafiche): pina (PM di ALFA) aggiunge una milestone già
 scaduta e una futura con le attività, vede il ritardo, la segna raggiunta, ne annulla e ripristina un'altra; tito (TL
 di ALFA) le legge senza comandi; luca (risorsa) non vede la sezione; carlo (controller) le trova nello Storico.
+G2: dalla pagina del progetto pina apre il piano di fatturazione di ALFA, aggiunge un accordo a corpo da 30.000 € con
+tre rate (30% e 40% a una data, 30% legata alla milestone "Collaudo finale"), vede la differenza finché le rate non
+fanno il valore, aggiunge un canone mensile da 1.500 €, salva e conferma; toglie l'ultima rata del canone con il
+motivo; tito (TL) vede il piano senza importi né comandi; luca non entra; carlo (controller) vede l'elenco dei piani
+con il valore e il piano nello Storico.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs, backend e frontend avviati (e2e/README.md).
 Uso:  python3 e2e/fatturazione.py      (BASE=http://localhost:4201/toolpm, CHROME=/usr/bin/google-chrome)
@@ -106,7 +111,76 @@ with sync_playwright() as pw:
     storico = p.locator('table.elenco tbody')
     expect(storico).to_contain_text('ALFA · M1 Rilascio 1')
     expect(storico).to_contain_text('Milestone raggiunta')
-    expect(storico).to_contain_text('Milestone annullata')
+    expect(storico).to_contain_text('Annullata')
+
+    passo('G2: pina prepara il piano di fatturazione di ALFA: a corpo con tre rate e un canone')
+    entra(p, 'pina')
+    apri_alfa(p)
+    p.get_by_role('link', name='Piano di fatturazione →').click()
+    expect(p.get_by_role('heading', name=re.compile('Piano di fatturazione — ALFA'))).to_be_visible()
+    expect(p.get_by_text('Il progetto non ha ancora un piano di fatturazione')).to_be_visible()
+    p.locator('.barra .aggiungi').get_by_role('button', name='A corpo').click()
+    accordo = p.locator('section.accordo').first
+    accordo.locator('input[name=nome-0]').fill('Sviluppo')
+    accordo.locator('input[name=valore-0]').fill('30000')
+    accordo.locator('input[name="perc-0-0"]').fill('30')
+    accordo.locator('input[name="data-0-0"]').fill((oggi + datetime.timedelta(days=10)).isoformat())
+    accordo.locator('input[name="descr-0-0"]').fill('Alla firma')
+    expect(accordo.locator('p.totale')).to_contain_text('mancano 21.000,00 €')
+    accordo.get_by_role('button', name='+ Rata').click()
+    accordo.locator('input[name="perc-0-1"]').fill('40')
+    accordo.locator('input[name="data-0-1"]').fill((oggi + datetime.timedelta(days=60)).isoformat())
+    accordo.get_by_role('button', name='+ Rata').click()
+    accordo.locator('input[name="perc-0-2"]').fill('30')
+    accordo.locator('select[name="cond-0-2"]').select_option('milestone')
+    accordo.locator('select[name="ms-0-2"]').select_option(label='M2 Collaudo finale')
+    expect(accordo.locator('p.totale')).to_have_text(re.compile('Le rate fanno 30.000,00 € su un valore di 30.000,00 €'))
+    p.locator('.barra .aggiungi').get_by_role('button', name='Canone').click()
+    canone = p.locator('section.accordo').nth(1)
+    canone.locator('input[name=canone-1]').fill('1500')
+    primo = (oggi.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+    canone.locator('input[name=dal-1]').fill(primo.isoformat())
+    p.get_by_role('button', name='Salva').click()
+    expect(p.locator('h1 .stato')).to_have_text('In bozza')
+    expect(p.locator('.problemi')).to_have_count(0)
+    righe_canone = canone.locator('table.rate tbody tr')
+    expect(righe_canone.first).to_contain_text('1.500,00 €')
+    n = righe_canone.count()
+    assert 11 <= n <= 13, n
+    p.get_by_role('button', name='Conferma il piano').click()
+    expect(p.locator('h1 .stato')).to_have_text('Confermato')
+
+    passo('G2: pina toglie l\'ultima rata del canone con il motivo')
+    ultima = righe_canone.last
+    ultima.get_by_role('button', name='Togli').click()
+    ultima.locator('input').fill('Il contratto di assistenza termina prima')
+    ultima.get_by_role('button', name='Conferma').click()
+    expect(righe_canone.last).to_contain_text('Tolta')
+    expect(righe_canone.last).to_contain_text('Il contratto di assistenza termina prima')
+    p.screenshot(path=f'{SCREENSHOT}/e2e-fatturazione-piano.png', full_page=True)
+
+    passo('G2: tito (TL) vede il piano senza importi né comandi; luca non entra')
+    url_piano = p.url
+    entra(p, 'tito')
+    p.goto(url_piano)
+    expect(p.locator('section.accordo')).to_have_count(2)
+    expect(p.locator('body')).not_to_contain_text('€')
+    expect(p.get_by_role('button', name='Salva')).to_have_count(0)
+    expect(p.locator('section.accordo input:enabled, section.accordo select:enabled')).to_have_count(0)
+    entra(p, 'luca')
+    p.goto(url_piano)
+    p.wait_for_url(lambda u: '/fatturazione/' not in u)
+
+    passo('G2: carlo vede l\'elenco dei piani con il valore e il piano nello Storico')
+    entra(p, 'carlo')
+    p.goto(f'{BASE}/fatturazione/progetti')
+    riga = p.locator('tr[data-progetto=ALFA]')
+    expect(riga).to_contain_text('Confermato')
+    expect(riga).to_contain_text('30.000,00 €')
+    p.goto(f'{BASE}/consuntivazione/storico')
+    p.locator('select[name=collezione]').select_option(label='Piano di fatturazione')
+    expect(p.locator('table.elenco tbody')).to_contain_text('ALFA · piano di fatturazione')
+    expect(p.locator('table.elenco tbody')).to_contain_text('Piano confermato')
 
     browser.close()
     print('Prova della Fatturazione superata.')

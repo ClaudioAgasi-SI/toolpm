@@ -299,6 +299,8 @@ Chi scrive nello storico (`AuditService.registra` nella stessa transazione della
 | `listino_vendita` (fase 5) | `creazione`, `modifica`, `cancellazione` |
 | `offerte` (fase 5) | `creazione`, `modifica` (testata), `stato: <nuovo stato>` (con revisione, prezzo e margine, nota o motivo), `progetto` (progetto creato dall'offerta vinta) |
 | `milestone_progetto` (fase 6) | `creazione`, `modifica`, `stato: raggiunta` (con la data effettiva), `stato: annullata` (con il motivo), `stato: pianificata` |
+| `piani_fatturazione` (fase 6) | `creazione` (anche dall'offerta vinta), `modifica` (riassunto di accordi e rate a mano), `stato: confermato` |
+| `rate_fatturazione` (fase 6) | `stato: annullata` (con il motivo), `stato: prevista` |
 | `offerte_revisioni` (fase 5) | `modifica` della stima: giorni, gruppi, contingenza, sconto, prezzo a corpo, condizioni |
 
 La funzione `differenze(prima, dopo, tolti)` di `audit.service.ts` tiene i soli campi cambiati. Le percentuali di completamento hanno già il loro storico (`avanzamenti`).
@@ -521,6 +523,17 @@ Sezione Fatturazione e SAL; analisi in [analisi-fatturazione.md](analisi-fattura
   | POST | `/api/fatturazione/milestone/:id/ripristina` | Da raggiunta o annullata di nuovo pianificata |
 
   I passaggi di stato aggiornano solo se lo stato è ancora quello atteso (409 a chi arriva secondo).
+- **Piani di fatturazione (blocco G2)** (`piani/`: regole pure in `piano.ts` con test — lettura e controllo degli accordi e delle rate a mano, importi delle rate in percentuale con la differenza di arrotondamento sull'ultima, controlli per la conferma, periodi dei canoni con l'ultimo in proporzione ai giorni, allineamento delle rate dei canoni, accordo proposto dall'offerta — schemi `PianoFatturazione` e `RataFatturazione` in `piano.schema.ts`, servizio e controller). Tutti gli endpoint chiedono `vedereFatturazione`; importi, tariffe, totali e problemi solo a chi ha `vedeEuroFatturazione` (mai al TL).
+
+  | Metodo | Percorso | Chi | Cosa fa |
+  |---|---|---|---|
+  | GET | `/api/fatturazione/piani` | chi vede la fatturazione | Progetti visibili (controller e PMSenior tutti; gli altri da approvatori o da commerciali del cliente) con stato del piano, accordi, valore (a chi vede gli euro: somma di corpo, consuntivo stimato e pacchetti) e conto delle rate per stato |
+  | GET | `/api/fatturazione/progetti/:id/piano` | chi vede la fatturazione del progetto | `piano` (null se non c'è) con gli accordi, `rate` ordinate per accordo e numero, `totali` per accordo, `problemi` per la conferma, `milestone` del progetto, `offerta` d'origine, `permessi` {vedeEuro, modifica, conferma, annullaRata} |
+  | PUT | `/api/fatturazione/progetti/:id/piano` | in bozza PM del progetto e PMSenior; confermato anche il controller | Salva il piano con `versione` (0 = nuovo; 409 se superata). A corpo e pacchetto le rate inviate aggiornano le previste con lo stesso `numero`, quelle senza numero sono nuove, le previste non inviate si tolgono; quelle da fatturare o fatturate non si toccano (409). Canoni: rate rigenerate fino a `mesiCanoni` mesi da oggi (le tolte a mano restano tolte). Togliere un accordo o cambiarne la natura toglie le sue rate previste (409 se ne ha da fatturare o fatturate). Attività e milestone devono essere del progetto (milestone non annullate). Confermato, il piano deve restare coerente (400) |
+  | POST | `/api/fatturazione/progetti/:id/piano/conferma` | PM del progetto e PMSenior | Da bozza a confermato con `versione`, se `controlliConferma` è vuoto (a corpo e pacchetto le rate non tolte fanno il valore al centesimo; a consuntivo servono le tariffe) |
+  | POST | `/api/fatturazione/rate/:id/annulla`, `/ripristina` | PM del progetto, PMSenior, controller | Toglie una rata prevista con il motivo (es. un canone che non prosegue) o la rimette prevista |
+
+  Creando il progetto da un'offerta vinta (`OffertaService.creaProgetto`, nella stessa transazione) `PianiService.creaDaOfferta` crea il piano in bozza con un accordo del tipo dell'offerta: a corpo il prezzo e una rata del 100% "A fine lavori" con via libera; a consuntivo le tariffe di vendita fotografate meno lo sconto e le giornate con contingenza come tetto; a pacchetto prezzo, giornate e una rata del 100% "Alla firma" con la data di oggi. `OfferteModule` importa `FatturazioneModule`, che esporta `PianiService`. Storico: `piani_fatturazione` (`creazione`, `modifica` con il riassunto degli accordi e delle rate a mano, `stato: confermato`) e `rate_fatturazione` (`stato: annullata` con il motivo, `stato: prevista`), con le etichette "CODICE · piano di fatturazione" e "CODICE · Accordo, rata N".
 
 ### Health — `/api/health`
 

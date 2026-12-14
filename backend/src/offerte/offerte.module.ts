@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { FatturazioneModule } from '../fatturazione/fatturazione.module.js';
 import { TariffaStandard, TariffaStandardSchema } from '../consuntivazione/tariffe/tariffa.schema.js';
 import { TipologiaCosto, TipologiaCostoSchema } from '../consuntivazione/tipologie/tipologia-costo.schema.js';
 import { Utente, UtenteSchema } from '../auth/utente.schema.js';
@@ -23,6 +24,8 @@ import { OfferteService } from './offerte.service.js';
  */
 @Module({
   imports: [
+    // La bozza del piano di fatturazione nasce con il progetto dall'offerta vinta (fase 6, G2).
+    FatturazioneModule,
     MongooseModule.forFeature([
       { name: VoceListino.name, schema: VoceListinoSchema },
       { name: TariffaStandard.name, schema: TariffaStandardSchema },

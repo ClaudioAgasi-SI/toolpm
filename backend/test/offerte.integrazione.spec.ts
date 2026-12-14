@@ -783,6 +783,13 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
         // Storico: progetto e collegamento sull'offerta.
         expect(await db.collection('audit_log').countDocuments({ collezione: 'progetti', documentoId: String(pid), operazione: 'creazione' })).toBe(1);
         expect(await db.collection('audit_log').countDocuments({ collezione: 'offerte', documentoId: o._id, operazione: 'progetto' })).toBe(1);
+        // Fase 6 (G2, RF-02): con il progetto nasce la bozza del piano di fatturazione: a corpo, rata unica a fine lavori.
+        const piano = await db.collection('piani_fatturazione').findOne({ progettoId: pid });
+        expect(piano).toMatchObject({ stato: 'bozza', offertaId: new mongoose.Types.ObjectId(o._id as string), versione: 1 });
+        expect(piano!.accordi).toEqual([expect.objectContaining({ modalita: 'corpo', nome: `Offerta ${o.numero}`, valoreCentesimi: 3000000 })]);
+        const rate = await db.collection('rate_fatturazione').find({ pianoId: piano!._id }).toArray();
+        expect(rate).toEqual([expect.objectContaining({ numero: 1, descrizione: 'A fine lavori', percentuale: 100, importoCentesimi: 3000000, condizione: 'viaLibera', stato: 'prevista' })]);
+        expect(await db.collection('audit_log').countDocuments({ collezione: 'piani_fatturazione', documentoId: String(piano!._id), operazione: 'creazione' })).toBe(1);
 
         // Scheda costi del progetto: offerta con ricavo e margine previsti al PM; il TL non è approvatore.
         const scheda = await come('paola', `/api/consuntivazione/report/progetti/${String(pid)}`);
@@ -820,6 +827,7 @@ describe.skipIf(!URI_BASE)('Offerte (fase 5) con MongoDB vero', () => {
         const risposte = await Promise.all([invia('cora', 'post', `${base}/progetto`, corpo(`PAR-A-${o.numero.slice(-4)}`)), invia('sara', 'post', `${base}/progetto`, corpo(`PAR-B-${o.numero.slice(-4)}`))]);
         expect(risposte.map((r) => r.status).sort((x, y) => x - y)).toEqual([201, 409]);
         expect(await db.collection('progetti').countDocuments({ offertaId: new mongoose.Types.ObjectId(o._id as string) })).toBe(1);
+        expect(await db.collection('piani_fatturazione').countDocuments({ offertaId: new mongoose.Types.ObjectId(o._id as string) })).toBe(1);
         expect(await db.collection('progetti').countDocuments({ codice: { $in: [`PAR-A-${o.numero.slice(-4)}`, `PAR-B-${o.numero.slice(-4)}`] } })).toBe(1);
       });
 

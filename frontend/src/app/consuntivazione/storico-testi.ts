@@ -27,10 +27,12 @@ export const NOMI_OPERAZIONE: Record<string, string> = {
   'stato: persa': 'Offerta persa',
   'stato: ritirata': 'Offerta ritirata',
   progetto: 'Progetto creato dall\'offerta',
-  // Milestone di progetto (fase 6)
+  // Fatturazione (fase 6): milestone di progetto, piani e rate
   'stato: raggiunta': 'Milestone raggiunta',
-  'stato: annullata': 'Milestone annullata',
-  'stato: pianificata': 'Milestone riportata a pianificata',
+  'stato: annullata': 'Annullata',
+  'stato: pianificata': 'Riportata a pianificata',
+  'stato: confermato': 'Piano confermato',
+  'stato: prevista': 'Riportata a prevista',
 };
 
 /** Nomi delle collection dello storico. */
@@ -46,6 +48,8 @@ export const NOMI_COLLEZIONE: Record<string, string> = {
   offerte: 'Offerta',
   offerte_revisioni: 'Stima dell\'offerta',
   milestone_progetto: 'Milestone di progetto',
+  piani_fatturazione: 'Piano di fatturazione',
+  rate_fatturazione: 'Rata di fatturazione',
 };
 
 /** Stati delle offerte che non hanno un nome tra quelli delle righe di consuntivo. */
@@ -57,6 +61,9 @@ const STATI_OFFERTA: Record<string, string> = {
   pianificata: 'Pianificata',
   raggiunta: 'Raggiunta',
   annullata: 'Annullata',
+  bozza: 'In bozza',
+  confermato: 'Confermato',
+  prevista: 'Prevista',
 };
 
 /** Campi in euro (centesimi) e in percentuale. */
@@ -97,6 +104,7 @@ const NOMI_CAMPO: Record<string, string> = {
   dataPrevista: 'data prevista',
   dataEffettiva: 'data effettiva',
   attivitaIds: 'attività',
+  accordi: 'accordi',
 };
 
 const NASCOSTI = new Set(['_id', 'tariffaId', 'progettoId', 'attivitaId', 'fonte', 'ruoloId', 'risorsaId', 'tipologiaId', 'clienteId']);

@@ -155,7 +155,43 @@ export class StoricoService {
     await this.etichetteListino(voci, mappa, giorno);
     await this.etichetteOfferte(voci, mappa);
     await this.etichetteMilestone(voci, mappa);
+    await this.etichettePiani(voci, mappa);
     return mappa;
+  }
+
+  /** Piani e rate di fatturazione (fase 6): "CODICE · piano di fatturazione", "CODICE · Accordo, rata 3". */
+  private async etichettePiani(voci: Voce[], mappa: Map<string, string>) {
+    const ids = (c: string) =>
+      [...new Set(voci.filter((v) => v.collezione === c).map((v) => v.documentoId))]
+        .filter((x) => mongoose.isValidObjectId(x))
+        .map((x) => new mongoose.Types.ObjectId(x));
+    const idsPiani = ids('piani_fatturazione');
+    const idsRate = ids('rate_fatturazione');
+    if (!idsPiani.length && !idsRate.length) return;
+    const db = this.voci.db;
+    const rate = await db
+      .collection<{ _id: Id; pianoId: Id; accordoId: Id; numero: number }>('rate_fatturazione')
+      .find({ _id: { $in: idsRate } }, { projection: { pianoId: 1, accordoId: 1, numero: 1 } })
+      .toArray();
+    const piani = await db
+      .collection<{ _id: Id; progettoId: Id; accordi: { _id: Id; nome: string }[] }>('piani_fatturazione')
+      .find({ _id: { $in: [...idsPiani, ...rate.map((r) => r.pianoId)] } }, { projection: { progettoId: 1, 'accordi._id': 1, 'accordi.nome': 1 } })
+      .toArray();
+    const progetti = await db
+      .collection<{ _id: Id; codice: string }>('progetti')
+      .find({ _id: { $in: piani.map((p) => p.progettoId) } }, { projection: { codice: 1 } })
+      .toArray();
+    const codici = new Map(progetti.map((p) => [String(p._id), p.codice]));
+    const pianoDi = new Map(piani.map((p) => [String(p._id), p]));
+    for (const id of idsPiani) {
+      const p = pianoDi.get(String(id));
+      if (p) mappa.set(`piani_fatturazione|${String(id)}`, `${codici.get(String(p.progettoId)) ?? '?'} · piano di fatturazione`);
+    }
+    for (const r of rate) {
+      const p = pianoDi.get(String(r.pianoId));
+      const accordo = p?.accordi.find((a) => String(a._id) === String(r.accordoId))?.nome ?? 'accordo tolto';
+      mappa.set(`rate_fatturazione|${String(r._id)}`, `${p ? (codici.get(String(p.progettoId)) ?? '?') : '?'} · ${accordo}, rata ${r.numero}`);
+    }
   }
 
   /** Milestone di progetto (fase 6): "CODICE · M1 Collaudo". */

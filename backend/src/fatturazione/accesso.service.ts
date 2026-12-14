@@ -71,6 +71,25 @@ export class AccessoFatturazioneService {
   }
 
   /**
+   * Progetti di cui chi legge vede la fatturazione, con i permessi: controller e PMSenior tutti; gli altri quelli
+   * di cui sono approvatori e, per il commerciale, quelli dei suoi clienti.
+   */
+  async progettiVisibili(s: Soggetto): Promise<{ progetto: ProgettoFatturazione; permessi: PermessiFatturazione }[]> {
+    const clienti = await this.clientiDelCommerciale(s);
+    const tutti = s.ruoli.includes('controller') || s.abilitazione === 'PMSenior';
+    const o: Record<string, unknown>[] = [];
+    if (s.risorsaId && mongoose.isValidObjectId(s.risorsaId)) o.push({ 'approvatori.risorsaId': new mongoose.Types.ObjectId(s.risorsaId) });
+    if (clienti.size) o.push({ clienteId: { $in: [...clienti].map((c) => new mongoose.Types.ObjectId(c)) } });
+    if (!tutti && !o.length) return [];
+    const progetti = await this.progetti
+      .find(tutti ? {} : { $or: o }, { codice: 1, titolo: 1, clienteId: 1, centroCostoId: 1, approvatori: 1, stato: 1, percentualeCompletamento: 1 })
+      .sort({ codice: 1 })
+      .lean<ProgettoFatturazione[]>()
+      .exec();
+    return progetti.map((progetto) => ({ progetto, permessi: this.permessi(s, progetto, clienti) })).filter((x) => x.permessi.vede);
+  }
+
+  /**
    * Il progetto con i permessi di chi legge. 404 se il progetto non esiste o se chi legge non ne vede la
    * fatturazione (come per le offerte: non si rivela l'esistenza di ciò che non si vede).
    */

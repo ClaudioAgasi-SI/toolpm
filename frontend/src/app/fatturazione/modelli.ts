@@ -62,3 +62,91 @@ export function testoScostamento(m: Pick<Milestone, 'stato' | 'scostamentoGiorni
   if (g === 0) return 'nei tempi';
   return g > 0 ? `${giorni(g)} dopo la data prevista` : `${giorni(-g)} prima della data prevista`;
 }
+
+// ---- Piani di fatturazione (G2) ----
+
+export type Modalita = 'corpo' | 'consuntivo' | 'pacchetto' | 'canone';
+export type Periodicita = 'mensile' | 'trimestrale' | 'semestrale' | 'annuale';
+export type StatoRata = 'prevista' | 'daFatturare' | 'fatturata' | 'annullata';
+export type CondizioneRata = 'data' | 'viaLibera' | 'consuntivo' | 'canone' | 'milestone' | 'sal';
+
+export interface Accordo {
+  _id: string;
+  modalita: Modalita;
+  nome: string;
+  /** Assente a chi non vede gli euro. */
+  valoreCentesimi?: number | null;
+  dal: string | null;
+  al: string | null;
+  tariffe: { ruoloId: string; centesimiGiorno?: number }[];
+  scontoPercento: number;
+  attivitaIds: string[];
+  giornateAcquistate: number | null;
+  tettoGiornate: number | null;
+  tettoCentesimi?: number | null;
+  canone: { importoCentesimi?: number; periodicita: Periodicita; anticipato: boolean } | null;
+  note: string | null;
+}
+
+export interface Rata {
+  _id: string;
+  accordoId: string;
+  numero: number;
+  descrizione: string | null;
+  importoCentesimi?: number;
+  percentuale: number | null;
+  dataPrevista: string | null;
+  condizione: CondizioneRata;
+  milestoneId: string | null;
+  periodo: { dal: string; al: string } | null;
+  stato: StatoRata;
+  annullamento: { da: string; il: string; motivo: string | null } | null;
+  versione: number;
+}
+
+export interface VistaPiano {
+  progetto: { _id: string; codice: string; titolo: string; stato: string };
+  permessi: { vedeEuro: boolean; modifica: boolean; conferma: boolean; annullaRata: boolean };
+  offerta: { _id: string; numero: string } | null;
+  piano: { _id: string; stato: 'bozza' | 'confermato'; conferma: { da: string; il: string } | null; versione: number; accordi: Accordo[] } | null;
+  rate: Rata[];
+  totali?: { accordoId: string; valoreCentesimi: number | null; rateCentesimi: number; annullateCentesimi: number }[];
+  problemi?: string[];
+  milestone: { _id: string; numero: number; nome: string; stato: StatoMilestone; dataPrevista: string }[];
+}
+
+export interface VocePiano {
+  progetto: { _id: string; codice: string; titolo: string; stato: string; cliente: string | null };
+  piano: { stato: 'bozza' | 'confermato'; accordi: { modalita: Modalita; nome: string }[]; valoreCentesimi?: number } | null;
+  rate: { previste: number; daFatturare: number; fatturate: number };
+}
+
+export const NOMI_MODALITA: Record<Modalita, string> = {
+  corpo: 'A corpo',
+  consuntivo: 'A consuntivo',
+  pacchetto: 'Pacchetto di giornate',
+  canone: 'Canone',
+};
+
+export const NOMI_PERIODICITA: Record<Periodicita, string> = {
+  mensile: 'mensile',
+  trimestrale: 'trimestrale',
+  semestrale: 'semestrale',
+  annuale: 'annuale',
+};
+
+export const NOMI_STATO_RATA: Record<StatoRata, string> = {
+  prevista: 'Prevista',
+  daFatturare: 'Da fatturare',
+  fatturata: 'Fatturata',
+  annullata: 'Tolta',
+};
+
+export const NOMI_CONDIZIONE: Record<CondizioneRata, string> = {
+  data: 'A una data',
+  viaLibera: 'Via libera manuale',
+  consuntivo: 'Chiusura del mese',
+  canone: 'Periodo del canone',
+  milestone: 'Milestone raggiunta',
+  sal: 'SAL approvato',
+};
