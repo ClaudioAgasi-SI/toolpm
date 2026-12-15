@@ -8,12 +8,17 @@ import { MilestoneService } from './milestone/milestone.service.js';
 import { PianiController } from './piani/piani.controller.js';
 import { PianiService } from './piani/piani.service.js';
 import { PianoFatturazione, PianoFatturazioneSchema, RataFatturazione, RataFatturazioneSchema } from './piani/piano.schema.js';
+import { MaturazioneJob } from './rate/maturazione.job.js';
+import { MaturazioneService } from './rate/maturazione.service.js';
+import { RateController } from './rate/rate.controller.js';
+import { RateService } from './rate/rate.service.js';
 
 /**
  * Sezione Fatturazione e SAL (fase 6; analisi in docs/analisi-fatturazione.md, piano in docs/piano-fase6.md).
  * Le sue API sono esposte sotto /api/fatturazione (vedi RouterModule in app.module.ts).
  * G0: migrazione 012 e permessi; G1: milestone di progetto (`milestone/`); G2: piani di fatturazione e rate a mano
- * e dei canoni (`piani/`); ciclo delle rate (G3), maturato (G4), SAL (G5) e previsione (G6) con i blocchi successivi.
+ * e dei canoni (`piani/`); G3: ciclo delle rate, lavoro notturno ed elenco "Da fatturare" (`rate/`); maturato (G4),
+ * SAL (G5) e previsione (G6) con i blocchi successivi.
  * `AccessoFatturazioneService` legge il progetto e i permessi di chi chiede (con i clienti del commerciale).
  */
 @Module({
@@ -26,9 +31,9 @@ import { PianoFatturazione, PianoFatturazioneSchema, RataFatturazione, RataFattu
       { name: RataFatturazione.name, schema: RataFatturazioneSchema },
     ]),
   ],
-  controllers: [MilestoneController, PianiController],
-  providers: [AccessoFatturazioneService, MilestoneService, PianiService],
+  controllers: [MilestoneController, PianiController, RateController],
+  providers: [AccessoFatturazioneService, MilestoneService, PianiService, MaturazioneService, RateService, MaturazioneJob],
   // Le Offerte creano la bozza del piano quando nasce il progetto dall'offerta vinta (RF-02).
-  exports: [PianiService],
+  exports: [PianiService, MaturazioneJob],
 })
 export class FatturazioneModule {}

@@ -8,6 +8,9 @@ tre rate (30% e 40% a una data, 30% legata alla milestone "Collaudo finale"), ve
 fanno il valore, aggiunge un canone mensile da 1.500 €, salva e conferma; toglie l'ultima rata del canone con il
 motivo; tito (TL) vede il piano senza importi né comandi; luca non entra; carlo (controller) vede l'elenco dei piani
 con il valore e il piano nello Storico.
+G3: pina dà il via libera alla prima rata e segna raggiunta la milestone del collaudo (la terza rata diventa da
+fatturare); carlo (controller) in Da fatturare mette le due rate su una fattura, ne storna una, la rifattura con un
+importo diverso spiegato in una nota e scarica il CSV; tito (TL) non vede rate; nello Storico i passaggi delle rate.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs, backend e frontend avviati (e2e/README.md).
 Uso:  python3 e2e/fatturazione.py      (BASE=http://localhost:4201/toolpm, CHROME=/usr/bin/google-chrome)
@@ -181,6 +184,83 @@ with sync_playwright() as pw:
     p.locator('select[name=collezione]').select_option(label='Piano di fatturazione')
     expect(p.locator('table.elenco tbody')).to_contain_text('ALFA · piano di fatturazione')
     expect(p.locator('table.elenco tbody')).to_contain_text('Piano confermato')
+
+    passo('G3: pina dà il via libera alla prima rata e segna raggiunta la milestone del collaudo')
+    entra(p, 'pina')
+    p.goto(url_piano)
+    sviluppo = p.locator('section.accordo').first
+    sviluppo.locator('tr[data-rata="1"]').get_by_role('button', name='Via libera').click()
+    prima = sviluppo.locator('tr.fissa[data-rata="1"]')
+    expect(prima).to_contain_text('Da fatturare')
+    expect(prima).to_contain_text('(via libera)')
+    apri_alfa(p)
+    collaudo = p.locator('section.milestone tr[data-milestone="2"]')
+    collaudo.get_by_role('button', name='Raggiunta').click()
+    collaudo.locator('input[type=date]').fill(oggi.isoformat())
+    collaudo.get_by_role('button', name='Conferma').click()
+    expect(collaudo).to_contain_text('Raggiunta')
+    p.goto(url_piano)
+    expect(p.locator('section.accordo').first.locator('tr.fissa[data-rata="3"]')).to_contain_text('Da fatturare')
+
+    passo('G3: carlo mette le due rate su una fattura')
+    entra(p, 'carlo')
+    p.goto(f'{BASE}/fatturazione')
+    p.get_by_role('link', name='Da fatturare').click()
+    expect(p.get_by_role('heading', name='Da fatturare')).to_be_visible()
+    r1 = p.locator('tr[data-rata="ALFA-Sviluppo-1"]')
+    r3 = p.locator('tr[data-rata="ALFA-Sviluppo-3"]')
+    expect(r1).to_contain_text('9.000,00 €')
+    expect(r3).to_contain_text('Milestone raggiunta: M2 Collaudo finale')
+    expect(p.locator('table.rate tfoot')).to_contain_text('18.000,00 €')
+    r1.locator('input[type=checkbox]').check()
+    r3.locator('input[type=checkbox]').check()
+    expect(p.locator('.selezione')).to_contain_text('2 rate selezionate · 18.000,00 €')
+    p.get_by_role('button', name='Segna fatturate su una fattura').click()
+    p.locator('input[name=m-numero]').fill('FT/E2E/1')
+    p.locator('[data-pannello=multipla]').get_by_role('button', name='Conferma').click()
+    expect(p.locator('p.ok')).to_contain_text('2 rate segnate fatturate con la fattura FT/E2E/1')
+    expect(p.locator('table.rate tbody')).to_contain_text('Nessuna rata.')
+
+    passo('G3: carlo storna la fattura della terza rata e la rifattura con un importo diverso')
+    p.locator('select[name=stato]').select_option('fatturata')
+    expect(r3).to_contain_text('FT/E2E/1')
+    r3.get_by_role('button', name='Storna').click()
+    p.locator('input[name=s-motivo]').fill('Nota di credito NC/E2E/1')
+    p.get_by_role('button', name='Conferma storno').click()
+    expect(p.locator('p.ok')).to_contain_text('Fattura stornata')
+    expect(r3).to_have_count(0)
+    p.locator('select[name=stato]').select_option('daFatturare')
+    expect(r3).to_contain_text('1 storno')
+    r3.get_by_role('button', name='Fatturata').click()
+    p.locator('input[name=f-numero]').fill('FT/E2E/2')
+    p.locator('input[name=f-importo]').fill('8000')
+    conferma = p.locator('[data-pannello=fattura]').get_by_role('button', name='Conferma')
+    expect(conferma).to_be_disabled()
+    p.locator('input[name=f-nota]').fill('Sconto per il ritardo del collaudo')
+    conferma.click()
+    expect(p.locator('p.ok')).to_contain_text('segnata fatturata con la fattura FT/E2E/2')
+    p.locator('select[name=stato]').select_option('fatturata')
+    expect(r3).to_contain_text('FT/E2E/2')
+    expect(r3).to_contain_text('Fatturati 8.000,00 €: Sconto per il ritardo del collaudo')
+    p.screenshot(path=f'{SCREENSHOT}/e2e-fatturazione-da-fatturare.png', full_page=True)
+    with p.expect_download() as scaricato:
+        p.get_by_role('button', name=re.compile('Scarica')).click()
+        p.get_by_role('menuitem', name=re.compile('CSV')).click()
+    testo = open(scaricato.value.path(), encoding='utf-8-sig').read()
+    assert 'FT/E2E/1' in testo and 'FT/E2E/2' in testo and 'Totale' in testo, testo
+
+    passo('G3: tito (TL) non vede rate; nello Storico i passaggi delle rate')
+    entra(p, 'tito')
+    p.goto(f'{BASE}/fatturazione/da-fatturare')
+    expect(p.locator('table.rate tbody')).to_contain_text('Nessuna rata.')
+    entra(p, 'carlo')
+    p.goto(f'{BASE}/consuntivazione/storico')
+    p.locator('select[name=collezione]').select_option(label='Rata di fatturazione')
+    storico = p.locator('table.elenco tbody')
+    expect(storico).to_contain_text('ALFA · Sviluppo, rata 3')
+    expect(storico).to_contain_text('Rata fatturata')
+    expect(storico).to_contain_text('Fattura stornata')
+    expect(storico).to_contain_text('Rata da fatturare')
 
     browser.close()
     print('Prova della Fatturazione superata.')

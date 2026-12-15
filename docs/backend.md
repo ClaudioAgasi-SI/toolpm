@@ -106,6 +106,7 @@ Variabili d'ambiente (lette con `@nestjs/config`, anche da un file `.env` nella 
 | `CORS_ORIGIN` | tutte le origini | Elenco separato da virgole delle origini ammesse |
 | `MONGODB_AUTO_INDEX` | `false` | `true` per far creare a Mongoose gli indici definiti negli schemi |
 | `EVM_RECUPERO_ALL_AVVIO` | `true` | `false` per non far recuperare all'avvio i giorni mancanti dell'andamento EVM (fase 4, E3); nei test non parte mai |
+| `FATTURAZIONE_ALL_AVVIO` | `true` | `false` per non far girare all'avvio il giro delle rate di fatturazione (canoni rigenerati e rate arrivate alla data rese da fatturare; fase 6, G3); il giro notturno delle 2:30 resta; nei test non parte mai |
 | `SEED_DIR` | `../db` | Solo per `scripts/seed.mjs` |
 | `JWT_SECRET` | casuale a ogni avvio | Segreto per firmare i token di accesso; senza, gli accessi scadono a ogni riavvio |
 | `JWT_DURATA` | `8h` | Durata dell'accesso (token e cookie) |
@@ -300,7 +301,7 @@ Chi scrive nello storico (`AuditService.registra` nella stessa transazione della
 | `offerte` (fase 5) | `creazione`, `modifica` (testata), `stato: <nuovo stato>` (con revisione, prezzo e margine, nota o motivo), `progetto` (progetto creato dall'offerta vinta) |
 | `milestone_progetto` (fase 6) | `creazione`, `modifica`, `stato: raggiunta` (con la data effettiva), `stato: annullata` (con il motivo), `stato: pianificata` |
 | `piani_fatturazione` (fase 6) | `creazione` (anche dall'offerta vinta), `modifica` (riassunto di accordi e rate a mano), `stato: confermato` |
-| `rate_fatturazione` (fase 6) | `stato: annullata` (con il motivo), `stato: prevista` |
+| `rate_fatturazione` (fase 6) | `stato: annullata` (con il motivo), `stato: prevista`, `stato: daFatturare` (con il perché: data, canone, viaLibera, milestone; dal lavoro notturno con l'utente `sistema:fatturazione`), `stato: fatturata` (numero, data, importo, nota), `storno` (fattura stornata e motivo) |
 | `offerte_revisioni` (fase 5) | `modifica` della stima: giorni, gruppi, contingenza, sconto, prezzo a corpo, condizioni |
 
 La funzione `differenze(prima, dopo, tolti)` di `audit.service.ts` tiene i soli campi cambiati. Le percentuali di completamento hanno già il loro storico (`avanzamenti`).
@@ -534,6 +535,20 @@ Sezione Fatturazione e SAL; analisi in [analisi-fatturazione.md](analisi-fattura
   | POST | `/api/fatturazione/rate/:id/annulla`, `/ripristina` | PM del progetto, PMSenior, controller | Toglie una rata prevista con il motivo (es. un canone che non prosegue) o la rimette prevista |
 
   Creando il progetto da un'offerta vinta (`OffertaService.creaProgetto`, nella stessa transazione) `PianiService.creaDaOfferta` crea il piano in bozza con un accordo del tipo dell'offerta: a corpo il prezzo e una rata del 100% "A fine lavori" con via libera; a consuntivo le tariffe di vendita fotografate meno lo sconto e le giornate con contingenza come tetto; a pacchetto prezzo, giornate e una rata del 100% "Alla firma" con la data di oggi. `OfferteModule` importa `FatturazioneModule`, che esporta `PianiService`. Storico: `piani_fatturazione` (`creazione`, `modifica` con il riassunto degli accordi e delle rate a mano, `stato: confermato`) e `rate_fatturazione` (`stato: annullata` con il motivo, `stato: prevista`), con le etichette "CODICE · piano di fatturazione" e "CODICE · Accordo, rata N".
+- **Ciclo delle rate e Da fatturare (blocco G3)** (`rate/`: regole pure in `ciclo-rate.ts` con test — riferimenti della fattura, importo fatturato, più rate su una fattura, maturazione per data, filtri dell'elenco, data di riferimento, azioni per stato, file — `MaturazioneService`, `MaturazioneJob`, `RateService`, `RateController`). Le rate entrano nel ciclo solo quando il piano è confermato.
+  - **Maturazione** (`MaturazioneService`): una rata prevista diventa da fatturare, con `pronta` {il, perche, da}, quando arriva la sua data (condizione `data` o `canone`, oggi compreso), quando la milestone legata è raggiunta (`MilestoneService.raggiunta`, nella stessa transazione), alla conferma o al salvataggio di un piano confermato (anche le rate di milestone già raggiunte), o con il via libera. Riportando la milestone a pianificata le rate diventate da fatturare per lei tornano previste (409 se una è già fatturata); una milestone con rate legate non tolte non si annulla (409).
+  - **Lavoro notturno** (`MaturazioneJob`, scelta tecnica T2): `@Cron('30 2 * * *', Europe/Rome)` e 15 secondi dopo l'avvio (saltato con `FATTURAZIONE_ALL_AVVIO=false` e nei test), come `sistema:fatturazione`: rigenera le rate dei canoni (la finestra dei `mesiCanoni` mesi avanza) e rende da fatturare le rate arrivate alla data. Un giro alla volta.
+
+  | Metodo | Percorso | Chi | Descrizione |
+  |---|---|---|---|
+  | GET | `/api/fatturazione/rate` | chi vede la fatturazione; righe solo dei progetti di cui vede gli euro (mai il TL) | Rate dei piani confermati con i filtri `stato` (default `daFatturare`; `prevista`, `fatturata`, `annullata`, `tutte`), `mese` (AAAA-MM della data di riferimento: fattura per le fatturate, altrimenti data prevista o giorno del passaggio), `cliente`, `centroCosto`, `modalita`, `testo` (progetto, cliente, accordo, descrizione, numero di fattura); per riga progetto, accordo, condizione in chiaro, `pronta`, `fattura`, `storni`, azioni possibili; `totali` {rate, importoCentesimi, fatturatoCentesimi}. Con `formato=xlsx|csv` il file con il totale |
+  | POST | `/api/fatturazione/rate/:id/pronta` | PM del progetto e PMSenior | Via libera {versione}: una rata prevista di un piano confermato diventa da fatturare (409 se la versione è superata, la rata non è prevista o il piano non è confermato) |
+  | POST | `/api/fatturazione/rate/:id/fatturata` | controller, PMSenior, PM del progetto (decisione 3) | {versione, data, numero, importoCentesimi?, nota?}: data mai futura (400); importo di default quello della rata, uno diverso solo con la nota (400); solo da una rata da fatturare (409) |
+  | POST | `/api/fatturazione/rate/fatturate` | come sopra, per ogni rata | {rate: [{id, versione}], data, numero, nota?}: più rate da fatturare dello stesso cliente su una fattura, tutte o nessuna (al massimo 100; 400 se di clienti diversi o ripetute) |
+  | POST | `/api/fatturazione/rate/:id/storno` | come sopra | {versione, motivo}: la fattura va negli `storni` e la rata torna da fatturare |
+  | POST | `/api/fatturazione/rate/:id/annulla` | PM del progetto, PMSenior, controller | Dal G3 toglie anche una rata da fatturare (non una fatturata) |
+
+  Le rate di progetti di cui non si vedono gli euro sono 404. Nel piano del progetto (`GET .../piano`) ogni rata ha anche `pronta` e, a chi vede gli euro, `fattura`, `storni` e `azioni` {viaLibera, fattura, storno, togli}.
 
 ### Health — `/api/health`
 

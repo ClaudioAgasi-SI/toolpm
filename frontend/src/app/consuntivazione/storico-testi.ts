@@ -33,6 +33,9 @@ export const NOMI_OPERAZIONE: Record<string, string> = {
   'stato: pianificata': 'Riportata a pianificata',
   'stato: confermato': 'Piano confermato',
   'stato: prevista': 'Riportata a prevista',
+  'stato: daFatturare': 'Rata da fatturare',
+  'stato: fatturata': 'Rata fatturata',
+  storno: 'Fattura stornata',
 };
 
 /** Nomi delle collection dello storico. */

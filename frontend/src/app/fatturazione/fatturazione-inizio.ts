@@ -11,7 +11,7 @@ interface Voce {
 
 /**
  * Pagina iniziale della sezione Fatturazione e SAL (fase 6): mostra a ciascuno le funzioni che lo riguardano.
- * Le voci senza percorso arrivano con i blocchi G3–G6 del piano; le milestone (G1) stanno nella pagina del progetto.
+ * Le voci senza percorso arrivano con i blocchi G4–G6 del piano; le milestone (G1) stanno nella pagina del progetto.
  */
 @Component({
   selector: 'app-fatturazione-inizio',
@@ -85,6 +85,7 @@ export class FatturazioneInizio {
           pm || controller
             ? 'Rate pronte per la fattura; emessa la fattura nel gestionale, se ne segnano data, numero e importo.'
             : 'Rate pronte per la fattura dei clienti che segui.',
+        percorso: 'da-fatturare',
       });
     }
     voci.push(

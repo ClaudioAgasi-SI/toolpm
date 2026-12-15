@@ -5,6 +5,8 @@
  * G1: milestone di progetto (chi le vede, chi le gestisce, ciclo, ritardo, versione, storico).
  * G2: piano di fatturazione (accordi, rate a mano e dei canoni, importi nascosti al TL, conferma, correzioni,
  *     rate tolte e ripristinate, elenco, storico).
+ * G3: ciclo delle rate (lavoro notturno per data e canoni, via libera, milestone raggiunta, fattura singola e su
+ *     più rate, storno, rate tolte da fatturare), elenco "Da fatturare" con filtri e file, storico.
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -17,6 +19,7 @@ import { Test } from '@nestjs/testing';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { cifraPassword } from '../src/auth/password.js';
+import { MaturazioneJob } from '../src/fatturazione/rate/maturazione.job.js';
 
 const URI_BASE = process.env.MONGODB_URI_TEST;
 const NOME_DB = `toolpm_test_${Date.now()}_fat`;
@@ -437,6 +440,169 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
         ['PORT · Assistenza, rata 6', 'stato: annullata'],
         ['PORT · Assistenza, rata 6', 'stato: prevista'],
       ]);
+    });
+  });
+  describe('G3 — ciclo delle rate e Da fatturare', () => {
+    let progetto: string;
+    type Rata = {
+      _id: string;
+      accordoId: string;
+      numero: number;
+      stato: string;
+      condizione: string;
+      versione: number;
+      importoCentesimi?: number;
+      pronta?: { perche: string } | null;
+      fattura?: { numero: string; importoCentesimi: number; nota: string | null } | null;
+      storni?: { motivo: string }[];
+      azioni?: Record<string, boolean>;
+    };
+    const piano = async (chi = 'paola') => (await api().get(`/api/fatturazione/progetti/${progetto}/piano`).set('Cookie', cookie[chi])).body as { piano: { accordi: { _id: string; nome: string }[] }; rate: Rata[]; milestone: { _id: string; numero: number }[] };
+    const rata = async (accordo: number, numero: number) => {
+      const b = await piano();
+      return b.rate.find((r) => r.accordoId === b.piano.accordi[accordo]._id && r.numero === numero)!;
+    };
+    const post = (chi: string, u: string, body: object = {}) => api().post(`/api/fatturazione${u}`).set('Cookie', cookie[chi]).send(body);
+    const elenco = async (chi: string, q = '') => api().get(`/api/fatturazione/rate${q}`).set('Cookie', cookie[chi]);
+    const oggi = new Date().toISOString().slice(0, 10);
+
+    beforeAll(async () => {
+      progetto = String((await db.collection('progetti').findOne({ codice: 'PORT' }))!._id);
+    });
+
+    it('il lavoro notturno rende da fatturare le rate a data e dei canoni arrivate alla data', async () => {
+      const job = app.get(MaturazioneJob);
+      const r = await job.esegui('test', new Date('2027-02-01T10:00:00Z'));
+      expect(r).toEqual({ piani: 1, mature: 3 });
+      expect((await job.esegui('test', new Date('2027-02-01T10:00:00Z')))!.mature).toBe(0);
+      const b = await piano();
+      const stati = b.rate.map((x) => [b.piano.accordi.findIndex((a) => a._id === x.accordoId), x.numero, x.stato, x.pronta?.perche ?? null]);
+      expect(stati.filter((x) => x[2] === 'daFatturare')).toEqual([
+        [0, 1, 'daFatturare', 'data'],
+        [1, 1, 'daFatturare', 'canone'],
+        [1, 2, 'daFatturare', 'canone'],
+      ]);
+      expect((await rata(0, 1)).azioni).toEqual({ viaLibera: false, fattura: true, storno: false, togli: true });
+      // Il TL non vede né fatture né azioni.
+      const t = (await piano('tito')).rate[0] as Rata;
+      expect(t.fattura).toBeUndefined();
+      expect(t.azioni).toBeUndefined();
+      expect(t.pronta).toMatchObject({ perche: 'data' });
+    });
+
+    it('via libera del PM a una rata prevista', async () => {
+      const r2 = await rata(0, 2);
+      expect((await post('tito', `/rate/${r2._id}/pronta`, { versione: r2.versione })).status).toBe(404);
+      expect((await post('carlo', `/rate/${r2._id}/pronta`, { versione: r2.versione })).status).toBe(403);
+      expect((await post('paola', `/rate/${r2._id}/pronta`, { versione: r2.versione - 1 })).status).toBe(409);
+      const r = await post('paola', `/rate/${r2._id}/pronta`, { versione: r2.versione });
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ stato: 'daFatturare', pronta: { perche: 'viaLibera' }, permessi: { fattura: true } });
+      expect((await post('paola', `/rate/${r2._id}/pronta`, { versione: r.body.versione })).status).toBe(409);
+    });
+
+    it('la milestone raggiunta rende da fatturare la rata legata; riportata a pianificata la ritira', async () => {
+      const m2 = (await piano()).milestone.find((m) => m.numero === 2)!;
+      expect((await post('paola', `/milestone/${m2._id}/annulla`, { motivo: 'X' })).status).toBe(409);
+      expect((await post('paola', `/milestone/${m2._id}/raggiunta`, { dataEffettiva: oggi })).status).toBe(200);
+      expect(await rata(0, 3)).toMatchObject({ stato: 'daFatturare', pronta: { perche: 'milestone' } });
+      expect((await post('paola', `/milestone/${m2._id}/ripristina`)).status).toBe(200);
+      expect(await rata(0, 3)).toMatchObject({ stato: 'prevista', pronta: null });
+      expect((await post('paola', `/milestone/${m2._id}/raggiunta`, { dataEffettiva: oggi })).status).toBe(200);
+      expect((await rata(0, 3)).stato).toBe('daFatturare');
+    });
+
+    it('elenco Da fatturare: solo a chi vede gli euro, con i filtri', async () => {
+      const p = await elenco('paola');
+      expect(p.status).toBe(200);
+      const righe = p.body.righe as { progetto: { codice: string }; accordo: { nome: string }; numero: number; condizioneTesto: string }[];
+      // Per data di riferimento: la rata della milestone (senza data prevista) conta dal via libera, cioè da oggi.
+      expect(righe.map((r) => [r.accordo.nome, r.numero])).toEqual([
+        ['Sviluppo', 3],
+        ['Assistenza', 1],
+        ['Sviluppo', 1],
+        ['Assistenza', 2],
+        ['Sviluppo', 2],
+      ]);
+      expect(righe[0].condizioneTesto).toBe('Milestone raggiunta: M2 Collaudo');
+      expect(p.body.totali).toEqual({ rate: 5, importoCentesimi: 3000000 + 300000, fatturatoCentesimi: 0 });
+      expect((await elenco('cora')).body.totali.rate).toBe(5);
+      expect((await elenco('tito')).body.righe).toEqual([]);
+      expect((await elenco('ugo')).body.righe).toEqual([]);
+      expect((await elenco('rita')).status).toBe(403);
+      expect((await elenco('paola', '?modalita=canone')).body.totali.rate).toBe(2);
+      expect((await elenco('paola', '?mese=2027-01')).body.righe.map((r: { numero: number }) => r.numero)).toEqual([1, 1]);
+      expect((await elenco('paola', '?testo=assist')).body.totali.rate).toBe(2);
+      expect((await elenco('paola', '?stato=tutte')).body.totali.rate).toBe(9);
+      expect((await elenco('paola', '?mese=2027-13')).status).toBe(400);
+    });
+
+    it('fattura emessa: riferimenti, importo diverso solo con nota, mai data futura', async () => {
+      const r1 = await rata(0, 1);
+      const u = `/rate/${r1._id}/fatturata`;
+      const domani = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      expect((await post('tito', u, { versione: r1.versione, data: oggi, numero: 'FT/1' })).status).toBe(404);
+      expect((await post('carlo', u, { versione: r1.versione, data: domani, numero: 'FT/1' })).status).toBe(400);
+      expect((await post('carlo', u, { versione: r1.versione, data: oggi, numero: 'FT/1', importoCentesimi: 850000 })).status).toBe(400);
+      const r = await post('carlo', u, { versione: r1.versione, data: oggi, numero: 'FT/1', importoCentesimi: 850000, nota: 'Sconto concordato' });
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ stato: 'fatturata', fattura: { numero: 'FT/1', importoCentesimi: 850000, nota: 'Sconto concordato' }, permessi: { storno: true } });
+      expect((await post('carlo', u, { versione: r.body.versione, data: oggi, numero: 'FT/1' })).status).toBe(409);
+      // Anche il PM del progetto segna le fatture.
+      const r2 = await rata(0, 2);
+      expect((await post('paola', `/rate/${r2._id}/fatturata`, { versione: r2.versione, data: oggi, numero: 'FT/2' })).body.fattura.importoCentesimi).toBe(1200000);
+    });
+
+    it('più rate su una fattura: tutte o nessuna', async () => {
+      const [c1, c2, s1] = [await rata(1, 1), await rata(1, 2), await rata(0, 1)];
+      const tutte = (rate: Rata[], numero = 'FT/3') => post('carlo', '/rate/fatturate', { rate: rate.map((r) => ({ id: r._id, versione: r.versione })), data: oggi, numero });
+      expect((await tutte([c1, s1])).status).toBe(409);
+      expect((await rata(1, 1)).stato).toBe('daFatturare');
+      expect((await tutte([c1, c1])).status).toBe(400);
+      expect((await post('tito', '/rate/fatturate', { rate: [{ id: c1._id, versione: c1.versione }], data: oggi, numero: 'X' })).status).toBe(404);
+      const r = await tutte([c1, c2]);
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual({ fatturate: 2 });
+      expect((await rata(1, 2)).fattura).toMatchObject({ numero: 'FT/3', importoCentesimi: 150000 });
+    });
+
+    it('storno: la rata torna da fatturare e la fattura resta negli storni; da fatturare si toglie', async () => {
+      const c2 = await rata(1, 2);
+      expect((await post('carlo', `/rate/${c2._id}/storno`, { versione: c2.versione })).status).toBe(400);
+      const r = await post('carlo', `/rate/${c2._id}/storno`, { versione: c2.versione, motivo: 'Nota di credito NC/1' });
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ stato: 'daFatturare', fattura: null, storni: [{ motivo: 'Nota di credito NC/1', fattura: { numero: 'FT/3' } }] });
+      expect((await post('carlo', `/rate/${c2._id}/storno`, { versione: r.body.versione, motivo: 'X' })).status).toBe(409);
+      const t = await post('carlo', `/rate/${c2._id}/annulla`, { motivo: 'Il cliente non rinnova' });
+      expect(t.status).toBe(200);
+      expect((await rata(1, 2)).stato).toBe('annullata');
+    });
+
+    it('la milestone con una rata già fatturata non torna pianificata', async () => {
+      const r3 = await rata(0, 3);
+      expect((await post('sara', `/rate/${r3._id}/fatturata`, { versione: r3.versione, data: oggi, numero: 'FT/4' })).status).toBe(200);
+      const m2 = (await piano()).milestone.find((m) => m.numero === 2)!;
+      const r = await post('paola', `/milestone/${m2._id}/ripristina`);
+      expect(r.status).toBe(409);
+      expect(r.body.message).toMatch(/già fatturate/);
+    });
+
+    it('file Excel e CSV dell\'elenco', async () => {
+      const c = await api().get('/api/fatturazione/rate?stato=fatturata&formato=csv').set('Cookie', cookie.carlo);
+      expect(c.status).toBe(200);
+      expect(c.headers['content-type']).toMatch(/text\/csv/);
+      const testo = c.text;
+      for (const x of ['FT/1', 'FT/2', 'FT/3', 'FT/4', 'Fatturata', 'Totale']) expect(testo).toContain(x);
+      const x = await api().get('/api/fatturazione/rate?formato=xlsx').set('Cookie', cookie.carlo).buffer(true);
+      expect(x.status).toBe(200);
+      expect(x.headers['content-type']).toMatch(/spreadsheetml/);
+    });
+
+    it('nello Storico i passaggi del ciclo, con l\'utente tecnico del lavoro notturno', async () => {
+      const voci = (await api().get('/api/consuntivazione/storico?collezione=rate_fatturazione').set('Cookie', cookie.carlo)).body.voci as { documento: string; operazione: string; utente: string }[];
+      const ops = voci.map((v) => v.operazione);
+      for (const op of ['stato: daFatturare', 'stato: fatturata', 'storno', 'stato: prevista', 'stato: annullata']) expect(ops).toContain(op);
+      expect(voci.filter((v) => v.utente === 'sistema:fatturazione').map((v) => v.documento).sort((a, b) => a.localeCompare(b))).toEqual(['PORT · Assistenza, rata 1', 'PORT · Assistenza, rata 2', 'PORT · Sviluppo, rata 1']);
     });
   });
 });

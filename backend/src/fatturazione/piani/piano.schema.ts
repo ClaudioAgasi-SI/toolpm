@@ -71,6 +71,31 @@ export class FirmaRata {
   @Prop({ type: String, default: null }) motivo: string | null;
 }
 
+@Schema({ _id: false, versionKey: false })
+export class ProntaRata {
+  @Prop({ type: Date, required: true }) il: Date;
+  @Prop({ type: String, enum: CONDIZIONI_RATA, required: true }) perche: CondizioneRata;
+  @Prop({ type: String, default: null }) da: string | null;
+}
+
+@Schema({ _id: false, versionKey: false })
+export class FatturaRata {
+  @Prop({ type: Date, required: true }) data: Date;
+  @Prop({ required: true }) numero: string;
+  @Prop({ required: true }) importoCentesimi: number;
+  @Prop({ type: String, default: null }) nota: string | null;
+  @Prop({ required: true }) da: string;
+  @Prop({ type: Date, required: true }) il: Date;
+}
+
+@Schema({ _id: false, versionKey: false })
+export class StornoRata {
+  @Prop({ type: SchemaFactory.createForClass(FatturaRata), required: true }) fattura: FatturaRata;
+  @Prop({ required: true }) motivo: string;
+  @Prop({ required: true }) da: string;
+  @Prop({ type: Date, required: true }) il: Date;
+}
+
 /**
  * Rata di fatturazione (collection "rate_fatturazione", fase 6; il nome "rate" è del Pianificatore): un importo da
  * fatturare con data prevista e condizione. Nasce a mano (a corpo, pacchetto), dai canoni (G2) o dalla chiusura del
@@ -92,6 +117,12 @@ export class RataFatturazione {
   @Prop({ type: SchemaFactory.createForClass(PeriodoRata), default: null }) periodo: PeriodoRata | null;
   @Prop({ type: String, enum: STATI_RATA, default: 'prevista' }) stato: StatoRata;
   @Prop({ type: SchemaFactory.createForClass(FirmaRata), default: null }) annullamento: FirmaRata | null;
+  /** Quando e perché la rata è diventata da fatturare (G3). */
+  @Prop({ type: SchemaFactory.createForClass(ProntaRata), default: null }) pronta: ProntaRata | null;
+  /** Riferimenti della fattura emessa nel gestionale (G3, decisione 1). */
+  @Prop({ type: SchemaFactory.createForClass(FatturaRata), default: null }) fattura: FatturaRata | null;
+  /** Fatture stornate: la rata è tornata da fatturare (G3). */
+  @Prop({ type: [SchemaFactory.createForClass(StornoRata)], default: [] }) storni: StornoRata[];
   @Prop({ required: true, default: 1 }) versione: number;
 }
 export const RataFatturazioneSchema = SchemaFactory.createForClass(RataFatturazione);

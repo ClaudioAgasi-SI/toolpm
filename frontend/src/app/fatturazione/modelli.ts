@@ -101,7 +101,69 @@ export interface Rata {
   periodo: { dal: string; al: string } | null;
   stato: StatoRata;
   annullamento: { da: string; il: string; motivo: string | null } | null;
+  /** Quando e perché è diventata da fatturare (G3). */
+  pronta?: { il: string; perche: CondizioneRata; da: string | null } | null;
+  /** Riferimenti della fattura emessa (solo a chi vede gli euro). */
+  fattura?: Fattura | null;
+  storni?: { fattura: Fattura; motivo: string; da: string; il: string }[];
+  /** Azioni possibili per chi legge (solo a chi vede gli euro). */
+  azioni?: AzioniRata;
   versione: number;
+}
+
+export interface Fattura {
+  data: string;
+  numero: string;
+  importoCentesimi: number;
+  nota: string | null;
+  da: string;
+  il: string;
+}
+
+export interface AzioniRata {
+  viaLibera: boolean;
+  fattura: boolean;
+  storno: boolean;
+  togli: boolean;
+}
+
+/** Una riga dell'elenco "Da fatturare" (G3). */
+export interface RigaRata {
+  _id: string;
+  progettoId: string;
+  accordoId: string;
+  numero: number;
+  descrizione: string | null;
+  importoCentesimi: number;
+  dataPrevista: string | null;
+  condizione: CondizioneRata;
+  periodo: { dal: string; al: string } | null;
+  stato: StatoRata;
+  pronta: { il: string; perche: CondizioneRata; da: string | null } | null;
+  fattura: Fattura | null;
+  storni: { fattura: Fattura; motivo: string; da: string; il: string }[];
+  annullamento: { da: string; il: string; motivo: string | null } | null;
+  versione: number;
+  progetto: { _id: string; codice: string; titolo: string; cliente: string | null; clienteId: string | null };
+  accordo: { _id: string; nome: string; modalita: Modalita };
+  condizioneTesto: string;
+  dataRiferimento: string | null;
+  permessi: AzioniRata;
+}
+
+export interface ElencoRate {
+  righe: RigaRata[];
+  totali: { rate: number; importoCentesimi: number; fatturatoCentesimi: number };
+}
+
+export type StatoFiltroRate = StatoRata | 'tutte';
+
+/** Da fatturare (G3): si possono mettere sulla stessa fattura solo rate da fatturare di un solo cliente. */
+export function problemaFatturaMultipla(righe: readonly Pick<RigaRata, 'stato' | 'progetto'>[]): string | null {
+  if (!righe.length) return 'Scegli almeno una rata';
+  if (righe.some((r) => r.stato !== 'daFatturare')) return 'Si fatturano solo rate da fatturare';
+  if (new Set(righe.map((r) => r.progetto.clienteId ?? '')).size > 1) return 'Una fattura è di un solo cliente';
+  return null;
 }
 
 export interface VistaPiano {

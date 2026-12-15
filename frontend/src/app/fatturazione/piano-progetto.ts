@@ -32,6 +32,9 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
       <p class="naviga">
         <a routerLink="/fatturazione/progetti">← Tutti i piani</a>
         <a [routerLink]="['/comuni/progetti', v.progetto._id]">Pagina del progetto →</a>
+        @if (v.permessi.vedeEuro && v.piano?.stato === 'confermato') {
+          <a routerLink="/fatturazione/da-fatturare" [queryParams]="{ testo: v.progetto.codice, stato: 'tutte' }">Rate in Da fatturare →</a>
+        }
       </p>
       <h1>
         Piano di fatturazione — {{ v.progetto.codice }} {{ v.progetto.titolo }}
@@ -231,7 +234,12 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
                     }
                     <td>{{ dataBreve(r.dataPrevista) }}</td>
                     <td>{{ testoCondizione(r) }}</td>
-                    <td><span class="stato-rata" [attr.data-stato]="r.stato">{{ nomiStatoRata[r.stato] }}</span></td>
+                    <td>
+                      <span class="stato-rata" [attr.data-stato]="r.stato">{{ nomiStatoRata[r.stato] }}</span>
+                      @if (dettaglioStato(r); as d) {
+                        <div class="tenue">{{ d }}</div>
+                      }
+                    </td>
                     <td></td>
                   </tr>
                 }
@@ -287,7 +295,12 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
                       }
                     </td>
                     <td><span class="stato-rata" data-stato="prevista">{{ r.numero === null ? 'Nuova' : 'Prevista' }}</span></td>
-                    <td>
+                    <td class="azioni">
+                      @if (salvata(a, r.numero); as s) {
+                        @if (s.azioni?.viaLibera && !modificato()) {
+                          <button type="button" title="La rata diventa da fatturare" [disabled]="inCorso()" (click)="viaLibera(s)">Via libera</button>
+                        }
+                      }
                       @if (modificabile()) {
                         <button type="button" title="Togli la rata" (click)="a.rate.splice(j, 1); tocca()">×</button>
                       }
@@ -339,13 +352,16 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
                     }
                     <td>
                       <span class="stato-rata" [attr.data-stato]="r.stato">{{ nomiStatoRata[r.stato] }}</span>
-                      @if (r.annullamento?.motivo) {
-                        <div class="tenue">{{ r.annullamento?.motivo }}</div>
+                      @if (dettaglioStato(r); as d) {
+                        <div class="tenue">{{ d }}</div>
                       }
                     </td>
                     <td class="azioni">
+                      @if (r.azioni?.viaLibera && !modificato() && rataDaTogliere() !== r._id) {
+                        <button type="button" title="La rata diventa da fatturare" [disabled]="inCorso()" (click)="viaLibera(r)">Via libera</button>
+                      }
                       @if (v.permessi.annullaRata && !modificato()) {
-                        @if (r.stato === 'prevista') {
+                        @if (r.stato === 'prevista' || r.stato === 'daFatturare') {
                           @if (rataDaTogliere() === r._id) {
                             <input [attr.name]="'motivo-' + r._id" placeholder="Motivo" [(ngModel)]="motivo" />
                             <button type="button" class="primario" [disabled]="!motivo.trim() || inCorso()" (click)="togliRata(r)">Conferma</button>
@@ -554,6 +570,37 @@ export class PianoProgetto {
 
   protected ripristinaRata(r: Rata) {
     this.esegui(this.api.ripristinaRata(r._id));
+  }
+
+  /** La rata salvata di un accordo con quel numero (per il via libera delle previste in pagina). */
+  protected salvata(a: AccordoForm, numero: number | null): Rata | undefined {
+    return numero === null ? undefined : this.rateSalvate(a).find((r) => r.numero === numero);
+  }
+
+  /** Sotto lo stato: il motivo di chi l'ha tolta, la fattura, o da quando è da fatturare. */
+  protected dettaglioStato(r: Rata): string {
+    if (r.stato === 'annullata') return r.annullamento?.motivo ?? '';
+    if (r.stato === 'fatturata' && r.fattura) return `Fattura ${r.fattura.numero} del ${dataBreve(r.fattura.data)}`;
+    if (r.stato === 'daFatturare' && r.pronta) {
+      const storni = r.storni?.length ? ` · ${r.storni.length === 1 ? '1 storno' : r.storni.length + ' storni'}` : '';
+      return `Dal ${dataBreve(r.pronta.il)}${r.pronta.perche === 'viaLibera' ? ' (via libera)' : ''}${storni}`;
+    }
+    return '';
+  }
+
+  protected viaLibera(r: Rata) {
+    this.inCorso.set(true);
+    this.errore.set('');
+    this.api.viaLibera(r._id, r.versione).subscribe({
+      next: () => {
+        this.inCorso.set(false);
+        this.ricarica();
+      },
+      error: (e) => {
+        this.inCorso.set(false);
+        this.errore.set(messaggioErrore(e));
+      },
+    });
   }
 
   private esegui(o: Observable<VistaPiano>) {

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import mongoose, { type Connection, type Model } from 'mongoose';
+import mongoose, { type ClientSession, type Connection, type Model } from 'mongoose';
 import { Attivita } from '../../comuni/schemi/progetto.schema.js';
 import { corpo, idRotta, numero, testo } from '../../comuni/validazione.js';
 import { AuditService, differenze } from '../../infrastruttura/audit.service.js';
@@ -17,6 +17,7 @@ import {
   scostamentoGiorni,
   type StatoMilestone,
 } from './milestone.js';
+import { MaturazioneService } from '../rate/maturazione.service.js';
 import { MilestoneProgetto } from './milestone.schema.js';
 
 const conflitto = () => new ConflictException('La milestone è stata modificata da qualcun altro: ricarica e riprova');
@@ -53,6 +54,7 @@ export class MilestoneService {
     @InjectConnection() private readonly connection: Connection,
     private readonly accesso: AccessoFatturazioneService,
     private readonly audit: AuditService,
+    private readonly maturazione: MaturazioneService,
   ) {}
 
   /** Milestone del progetto, per data prevista, con i permessi di chi legge. */
@@ -111,17 +113,20 @@ export class MilestoneService {
     });
   }
 
-  /** Segna la milestone raggiunta (data effettiva di solito oggi, mai futura). Da G3 rende da fatturare le rate legate. */
+  /** Segna la milestone raggiunta (data effettiva di solito oggi, mai futura): le rate legate diventano da fatturare (G3). */
   async raggiunta(s: Soggetto, id: string, body: unknown) {
     const m = await this.trova(s, id);
     const dataEffettiva = leggiDataEffettiva(body, new Date());
-    return this.passaggio(m, 'pianificata', 'raggiunta', { dataEffettiva }, { dataEffettiva });
+    return this.passaggio(m, 'pianificata', 'raggiunta', { dataEffettiva }, { dataEffettiva }, (session) => this.maturazione.perMilestone(m._id, session));
   }
 
   /** Annulla una milestone pianificata, con il motivo. */
   async annulla(s: Soggetto, id: string, body: unknown) {
     const m = await this.trova(s, id);
     const motivo = testo(corpo(body).motivo, 'motivo', { obbligatorio: true, max: 500 })!;
+    if (await this.maturazione.legateAttive(m._id)) {
+      throw new ConflictException('La milestone ha rate di fatturazione legate: cambia prima la loro condizione nel piano di fatturazione');
+    }
     const annullamento = { da: utenteCorrente(), il: new Date(), motivo };
     return this.passaggio(m, 'pianificata', 'annullata', { annullamento }, { motivo });
   }
@@ -130,7 +135,9 @@ export class MilestoneService {
   async ripristina(s: Soggetto, id: string) {
     const m = await this.trova(s, id);
     if (m.stato === 'pianificata') throw new ConflictException('La milestone è già pianificata');
-    return this.passaggio(m, m.stato, 'pianificata', { dataEffettiva: null, annullamento: null }, {});
+    // Le rate diventate da fatturare per questa milestone tornano previste (409 se una è già fatturata).
+    const poi = m.stato === 'raggiunta' ? (session: ClientSession) => this.maturazione.ritiraDaMilestone(m._id, session) : undefined;
+    return this.passaggio(m, m.stato, 'pianificata', { dataEffettiva: null, annullamento: null }, {}, poi);
   }
 
   /** La milestone, se chi la chiede gestisce le milestone del suo progetto (404 se non la vede, 403 se non la gestisce). */
@@ -158,7 +165,14 @@ export class MilestoneService {
   }
 
   /** Cambio di stato con aggiornamento condizionato sullo stato atteso (409 se un altro è arrivato prima) e storico. */
-  private passaggio(m: MilestoneDoc, da: StatoMilestone, a: StatoMilestone, $set: Record<string, unknown>, dettagli: Record<string, unknown>) {
+  private passaggio(
+    m: MilestoneDoc,
+    da: StatoMilestone,
+    a: StatoMilestone,
+    $set: Record<string, unknown>,
+    dettagli: Record<string, unknown>,
+    poi?: (session: ClientSession) => Promise<unknown>,
+  ) {
     return this.connection.transaction(async (session) => {
       const dopo = await this.milestone
         .findOneAndUpdate({ _id: m._id, stato: da }, { $set: { ...$set, stato: a }, $inc: { versione: 1 } }, { returnDocument: 'after', session })
@@ -166,6 +180,7 @@ export class MilestoneService {
         .exec();
       if (!dopo) throw conflitto();
       await this.audit.registra({ collezione: 'milestone_progetto', documentoId: m._id, operazione: `stato: ${a}`, prima: { stato: da }, dopo: { stato: a, ...dettagli } }, session);
+      if (poi) await poi(session);
       return vistaMilestone(dopo, new Date(), true);
     });
   }

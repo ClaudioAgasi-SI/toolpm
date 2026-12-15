@@ -1,4 +1,4 @@
-import { dataBreve, dataCampo, testoScostamento } from './modelli';
+import { dataBreve, dataCampo, problemaFatturaMultipla, type StatoRata, testoScostamento } from './modelli';
 
 describe('modelli della fatturazione', () => {
   it('date delle milestone senza fuso orario', () => {
@@ -14,5 +14,15 @@ describe('modelli della fatturazione', () => {
     expect(testoScostamento({ stato: 'raggiunta', inRitardo: false, scostamentoGiorni: 0 })).toBe('nei tempi');
     expect(testoScostamento({ stato: 'raggiunta', inRitardo: false, scostamentoGiorni: 2 })).toBe('2 giorni dopo la data prevista');
     expect(testoScostamento({ stato: 'raggiunta', inRitardo: false, scostamentoGiorni: -1 })).toBe('1 giorno prima della data prevista');
+  });
+});
+
+describe('fattura su più rate (G3)', () => {
+  const riga = (stato: StatoRata, clienteId: string | null) => ({ stato, progetto: { _id: 'p', codice: 'P', titolo: 'P', cliente: null, clienteId } });
+  it('solo rate da fatturare di un solo cliente', () => {
+    expect(problemaFatturaMultipla([])).toBe('Scegli almeno una rata');
+    expect(problemaFatturaMultipla([riga('daFatturare', 'a'), riga('daFatturare', 'a')])).toBeNull();
+    expect(problemaFatturaMultipla([riga('daFatturare', 'a'), riga('fatturata', 'a')])).toBe('Si fatturano solo rate da fatturare');
+    expect(problemaFatturaMultipla([riga('daFatturare', 'a'), riga('daFatturare', 'b')])).toBe('Una fattura è di un solo cliente');
   });
 });

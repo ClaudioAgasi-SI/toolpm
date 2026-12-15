@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { DatiMilestone, ElencoMilestone, Milestone, VistaPiano, VocePiano } from './modelli';
+import type { DatiMilestone, ElencoMilestone, ElencoRate, Milestone, RigaRata, VistaPiano, VocePiano } from './modelli';
 
 /** Chiamate a /api/fatturazione (fase 6). */
 @Injectable({ providedIn: 'root' })
@@ -46,5 +46,23 @@ export class FatturazioneApiService {
   }
   ripristinaRata(id: string) {
     return this.http.post<VistaPiano>(`${this.base}/rate/${id}/ripristina`, {});
+  }
+
+  // ---- Ciclo delle rate e Da fatturare (G3) ----
+
+  rate(filtri: Record<string, string>) {
+    return this.http.get<ElencoRate>(`${this.base}/rate`, { params: filtri });
+  }
+  viaLibera(id: string, versione: number) {
+    return this.http.post<RigaRata>(`${this.base}/rate/${id}/pronta`, { versione });
+  }
+  segnaFatturata(id: string, dati: { versione: number; data: string; numero: string; importoCentesimi?: number | null; nota?: string | null }) {
+    return this.http.post<RigaRata>(`${this.base}/rate/${id}/fatturata`, dati);
+  }
+  segnaFatturate(dati: { rate: { id: string; versione: number }[]; data: string; numero: string; nota?: string | null }) {
+    return this.http.post<{ fatturate: number }>(`${this.base}/rate/fatturate`, dati);
+  }
+  storna(id: string, versione: number, motivo: string) {
+    return this.http.post<RigaRata>(`${this.base}/rate/${id}/storno`, { versione, motivo });
   }
 }

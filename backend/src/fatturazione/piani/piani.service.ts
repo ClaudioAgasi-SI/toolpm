@@ -26,6 +26,8 @@ import {
   type StatoRata,
   totaleRate,
 } from './piano.js';
+import { MaturazioneService } from '../rate/maturazione.service.js';
+import { azioni } from '../rate/ciclo-rate.js';
 import { PianoFatturazione, RataFatturazione } from './piano.schema.js';
 
 type Id = mongoose.Types.ObjectId;
@@ -44,6 +46,9 @@ type RataSalvata = RataDoc & {
   progettoId: Id;
   pianoId: Id;
   annullamento?: { da: string; il: Date; motivo: string | null } | null;
+  pronta?: { il: Date; perche: string; da: string | null } | null;
+  fattura?: { data: Date; numero: string; importoCentesimi: number; nota: string | null; da: string; il: Date } | null;
+  storni?: { fattura: unknown; motivo: string; da: string; il: Date }[];
   versione: number;
 };
 
@@ -92,6 +97,7 @@ export class PianiService {
     private readonly accesso: AccessoFatturazioneService,
     private readonly audit: AuditService,
     private readonly parametri: ParametriService,
+    private readonly maturazione: MaturazioneService,
   ) {}
 
   // ---- Letture ----
@@ -165,7 +171,11 @@ export class PianiService {
         periodo: r.periodo ?? null,
         stato: r.stato,
         annullamento: r.annullamento ?? null,
+        pronta: r.pronta ?? null,
+        // La fattura (con l'importo) e gli storni solo a chi vede gli euro.
+        ...(euro ? { fattura: r.fattura ?? null, storni: r.storni ?? [] } : {}),
         versione: r.versione,
+        ...(euro ? { azioni: azioni(r, permessi) } : {}),
       })),
       ...(euro && piano
         ? {
@@ -235,6 +245,8 @@ export class PianiService {
       } else if (diff) {
         await this.audit.registra({ collezione: 'piani_fatturazione', documentoId: piano._id, operazione: 'modifica', ...diff }, session);
       }
+      // Piano confermato: le rate nuove o spostate a una data passata maturano subito (G3).
+      if (piano.stato === 'confermato') await this.maturazione.maturaPiano(piano._id, new Date(), session);
     });
     return this.vista(progetto, permessi);
   }
@@ -255,16 +267,18 @@ export class PianiService {
       const r = await this.piani.updateOne({ _id: piano._id, versione, stato: 'bozza' }, { $set: { stato: 'confermato', conferma }, $inc: { versione: 1 } }, { session }).exec();
       if (!r.modifiedCount) throw conflitto();
       await this.audit.registra({ collezione: 'piani_fatturazione', documentoId: piano._id, operazione: 'stato: confermato', prima: { stato: 'bozza' }, dopo: { stato: 'confermato' } }, session);
+      // Con la conferma maturano le rate già arrivate alla data e quelle di milestone già raggiunte (G3).
+      await this.maturazione.maturaPiano(piano._id, new Date(), session);
     });
     return this.vista(progetto, permessi);
   }
 
-  /** Toglie una rata prevista (tipicamente di un canone che non prosegue), con il motivo (decisione 7). */
+  /** Toglie una rata prevista o da fatturare (es. di un canone che non prosegue), con il motivo (decisione 7). */
   async annullaRata(s: Soggetto, rataId: string, body: unknown) {
     const { rata, progetto, permessi } = await this.rataGuidata(s, rataId);
     const motivo = testo(corpo(body).motivo, 'motivo', { obbligatorio: true, max: 500 })!;
-    if (rata.stato !== 'prevista') throw new ConflictException(`La rata è ${rata.stato}: si toglie solo finché è prevista`);
-    await this.cambiaStatoRata(rata, 'prevista', 'annullata', { annullamento: { da: utenteCorrente(), il: new Date(), motivo } }, { motivo });
+    if (rata.stato !== 'prevista' && rata.stato !== 'daFatturare') throw new ConflictException(`La rata è ${rata.stato}: si toglie solo finché non è fatturata`);
+    await this.cambiaStatoRata(rata, rata.stato, 'annullata', { annullamento: { da: utenteCorrente(), il: new Date(), motivo }, pronta: null }, { motivo });
     return this.vista(progetto, permessi);
   }
 
@@ -367,23 +381,50 @@ export class PianiService {
         const daTogliere = sue.filter((r) => r.stato === 'prevista' && !tenute.has(r.numero)).map((r) => r._id);
         if (daTogliere.length) await this.rate.deleteMany({ _id: { $in: daTogliere } }, { session }).exec();
       } else if (a.modalita === 'canone') {
-        const fino = aggiungiMesi(new Date(), mesiCanoni);
-        const ops = allineaCanone(sue, periodiCanone(a, fino));
-        for (const p of ops.crea) {
-          await this.rate.create(
-            [{ ...base(a), numero: p.numero, descrizione: null, importoCentesimi: p.importoCentesimi, percentuale: null, dataPrevista: p.dataPrevista, condizione: 'canone', milestoneId: null, salId: null, periodo: { dal: p.dal, al: p.al } }],
-            { session },
-          );
-        }
-        for (const x of ops.aggiorna) {
-          await this.rate
-            .updateOne({ _id: x._id, stato: 'prevista' }, { $set: { importoCentesimi: x.periodo.importoCentesimi, dataPrevista: x.periodo.dataPrevista, periodo: { dal: x.periodo.dal, al: x.periodo.al } }, $inc: { versione: 1 } }, { session })
-            .exec();
-        }
-        if (ops.elimina.length) await this.rate.deleteMany({ _id: { $in: ops.elimina }, stato: 'prevista' }, { session }).exec();
+        await this.allineaCanone(piano, a, sue, mesiCanoni, session);
       }
       // A consuntivo le rate nascono alla chiusura del mese (G4).
     }
+  }
+
+  /**
+   * Rate di un canone allineate ai periodi fino a `mesiCanoni` mesi da oggi (decisione 7): nuove, aggiornate (solo
+   * previste) e tolte oltre la fine. Le rate da fatturare, fatturate o tolte a mano non si toccano.
+   */
+  private async allineaCanone(piano: PianoDoc, a: Accordo, sue: readonly RataDoc[], mesiCanoni: number, session: ClientSession) {
+    const base = { progettoId: piano.progettoId, pianoId: piano._id, accordoId: a._id, versione: 1, stato: 'prevista' as const, annullamento: null };
+    const fino = aggiungiMesi(new Date(), mesiCanoni);
+    const ops = allineaCanone(sue, periodiCanone(a, fino));
+    for (const p of ops.crea) {
+      await this.rate.create(
+        [{ ...base, numero: p.numero, descrizione: null, importoCentesimi: p.importoCentesimi, percentuale: null, dataPrevista: p.dataPrevista, condizione: 'canone', milestoneId: null, salId: null, periodo: { dal: p.dal, al: p.al } }],
+        { session },
+      );
+    }
+    for (const x of ops.aggiorna) {
+      await this.rate
+        .updateOne({ _id: x._id, stato: 'prevista' }, { $set: { importoCentesimi: x.periodo.importoCentesimi, dataPrevista: x.periodo.dataPrevista, periodo: { dal: x.periodo.dal, al: x.periodo.al } }, $inc: { versione: 1 } }, { session })
+        .exec();
+    }
+    if (ops.elimina.length) await this.rate.deleteMany({ _id: { $in: ops.elimina }, stato: 'prevista' }, { session }).exec();
+  }
+
+  /**
+   * Rigenera le rate di tutti i canoni (lavoro notturno, fase 6 G3): man mano che passano i mesi la finestra dei
+   * `mesiCanoni` mesi avanza e nascono le rate dei nuovi periodi. Restituisce i piani toccati.
+   */
+  async rigeneraCanoni(): Promise<number> {
+    const mesiCanoni = await this.mesiCanoni();
+    const piani = await this.piani.find({ 'accordi.modalita': 'canone' }).lean<PianoDoc[]>().exec();
+    for (const piano of piani) {
+      await this.connection.transaction(async (session) => {
+        for (const a of piano.accordi.filter((x) => x.modalita === 'canone')) {
+          const sue = await this.rate.find({ pianoId: piano._id, accordoId: a._id }).session(session).lean<RataSalvata[]>().exec();
+          await this.allineaCanone(piano, a, sue, mesiCanoni, session);
+        }
+      });
+    }
+    return piani.length;
   }
 
   /** La rata con il suo progetto, se chi chiede può annullarla (404 se non la vede, 403 se non può). */
