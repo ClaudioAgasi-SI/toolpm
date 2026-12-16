@@ -10,6 +10,8 @@
  *     riepilogo del progetto, rendiconto, file.
  * G5: SAL per il cliente (proposta, bozza, invio con le milestone fotografate, contestazione e nuovo SAL,
  *     approvazione che sblocca solo le rate scelte, Word senza costi, elenco, storico).
+ * G6: previsione di 24 mesi (fatturato registrato, rate alla loro data, senza data a parte, consuntivi stimati da
+ *     allocazioni o media di 3 mesi), raggruppamenti, visibilità, file con gli stessi totali.
  * G3: ciclo delle rate (lavoro notturno per data e canoni, via libera, milestone raggiunta, fattura singola e su
  *     più rate, storno, rate tolte da fatturare), elenco "Da fatturare" con filtri e file, storico.
  *
@@ -25,6 +27,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { cifraPassword } from '../src/auth/password.js';
 import JSZip from 'jszip';
+import { giorniLavorativi, minutiPianificati } from '../src/consuntivazione/report/pianificato-regole.js';
 import { MaturazioneJob } from '../src/fatturazione/rate/maturazione.job.js';
 
 const URI_BASE = process.env.MONGODB_URI_TEST;
@@ -997,6 +1000,79 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
       const voci = (await api().get('/api/consuntivazione/storico?collezione=sal').set('Cookie', cookie.carlo)).body.voci as { documento: string; operazione: string }[];
       expect(voci.map((x) => x.documento)).toContain('SALX · SAL n. 1');
       for (const op of ['creazione', 'modifica', 'stato: inviato', 'stato: contestato', 'stato: approvato', 'cancellazione']) expect(voci.map((x) => x.operazione)).toContain(op);
+    });
+  });
+  describe('G6 — previsione', () => {
+    type Cella = { importoCentesimi: number; stimatoCentesimi: number; registratoCentesimi: number };
+    type Riga = { codice: string | null; nome: string; mesi: Cella[]; senzaDataCentesimi: number; fatturatoCentesimi: number; previstoCentesimi: number };
+    type Previsione = { corrente: string; mesi: { mese: string; tipo: string }[]; righe: Riga[]; totali: { mesi: Cella[]; fatturatoCentesimi: number; previstoCentesimi: number; stimatoCentesimi: number; senzaDataCentesimi: number } };
+    const get = (chi: string, q = '') => api().get(`/api/fatturazione/previsione${q}`).set('Cookie', cookie[chi]);
+    const corrente = new Date().toISOString().slice(0, 7);
+    const sposta = (n: number) => new Date(Date.UTC(+corrente.slice(0, 4), +corrente.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+    // Media degli ultimi tre mesi: conta l'ottobre 2026 (911.000) solo finché è uno dei tre mesi prima di quello in corso.
+    const mediaCons = [sposta(-3), sposta(-2), sposta(-1)].includes('2026-10') ? Math.round(911000 / 3) : 0;
+    let allocato: number;
+    let cons: mongoose.Types.ObjectId;
+
+    beforeAll(async () => {
+      // rita (SVS, 380 € al giorno nell'accordo Evolutive) è allocata al 50% su CONS il mese prossimo.
+      cons = (await db.collection('progetti').findOne({ codice: 'CONS' }))!._id;
+      const prossimo = sposta(1).replace('-', '');
+      await db.collection('risorse').updateOne({ _id: risorsa.rita }, { $set: { planned: [{ mese: prossimo, progettoId: cons, percentualeAllocazione: 50 }] } });
+      const r = (await db.collection('risorse').findOne({ _id: risorsa.rita }))!;
+      const minuti = minutiPianificati(50, giorniLavorativi(prossimo, r.dataIngresso, r.dataUscita), r.oreContrattualiGiorno ?? 8);
+      allocato = Math.round((minuti / 60 / 8) * 38000);
+    });
+
+    it('24 mesi: fatturato registrato, rate alla loro data, consuntivi stimati, rate senza data a parte', async () => {
+      const r = await get('paola');
+      expect(r.status).toBe(200);
+      const p = r.body as Previsione;
+      expect(p.corrente).toBe(corrente);
+      expect(p.mesi).toHaveLength(24);
+      expect(p.mesi[11]).toEqual({ mese: sposta(-1), tipo: 'fatturato' });
+      expect(p.mesi[12]).toEqual({ mese: corrente, tipo: 'previsto' });
+      const i = (m: string) => p.mesi.findIndex((x) => x.mese === m);
+      const riga = (c: string) => p.righe.find((x) => x.codice === c)!;
+      // SALX: la rata del SAL approvato non ha data; la seconda è ad aprile 2027.
+      const salx = riga('SALX');
+      expect(salx.senzaDataCentesimi).toBe(400000);
+      expect(salx.mesi[i('2027-04' < corrente ? corrente : '2027-04')].importoCentesimi).toBe(600000);
+      expect(salx.previstoCentesimi).toBe(600000);
+      // CONS: ottobre fatturato a novembre; pacchetto da fatturare e consuntivo stimato nel mese in corso; il mese
+      // prossimo dalle allocazioni, quello dopo dalla media degli ultimi tre mesi.
+      const c = riga('CONS');
+      if (i('2026-11') >= 0 && i('2026-11') < 12) expect(c.mesi[i('2026-11')]).toMatchObject({ importoCentesimi: 911000, stimatoCentesimi: 0 });
+      expect(c.mesi[12]).toEqual({ importoCentesimi: 1000000 + mediaCons, stimatoCentesimi: mediaCons, registratoCentesimi: 0 });
+      expect(c.mesi[13]).toEqual({ importoCentesimi: allocato, stimatoCentesimi: allocato, registratoCentesimi: 0 });
+      expect(c.mesi[14].stimatoCentesimi).toBe(mediaCons);
+      // PORT: le fatture emesse in questo mese contano nel mese in corso.
+      expect(riga('PORT').mesi[12].registratoCentesimi).toBe(850000 + 1200000 + 900000 + 150000);
+      // Totali di colonna e di riga coincidono.
+      for (let k = 0; k < 24; k++) expect(p.totali.mesi[k].importoCentesimi).toBe(p.righe.reduce((t, x) => t + x.mesi[k].importoCentesimi, 0));
+      expect(p.totali.previstoCentesimi).toBe(p.totali.mesi.slice(12).reduce((t, x) => t + x.importoCentesimi, 0));
+      expect(p.totali.fatturatoCentesimi).toBe(p.totali.mesi.slice(0, 12).reduce((t, x) => t + x.importoCentesimi, 0));
+      expect(p.totali.stimatoCentesimi).toBe(allocato + mediaCons * 11);
+    });
+
+    it('raggruppamenti, visibilità e file con gli stessi totali', async () => {
+      const per = (await get('carlo')).body as Previsione;
+      const cl = (await get('carlo', '?raggruppa=cliente')).body as Previsione;
+      expect(cl.righe).toHaveLength(1);
+      expect(cl.righe[0]).toMatchObject({ codice: 'ACME', previstoCentesimi: per.totali.previstoCentesimi, senzaDataCentesimi: per.totali.senzaDataCentesimi });
+      expect((await get('carlo', '?raggruppa=centroCosto')).body.righe[0].codice).toBe('CDC-FAT');
+      expect((await get('tito')).body.righe).toEqual([]);
+      expect((await get('rita')).status).toBe(403);
+      expect((await get('carlo', '?raggruppa=boh')).status).toBe(400);
+      const csv = await get('carlo', '?formato=csv');
+      expect(csv.status).toBe(200);
+      const totale = csv.text.split('\n').find((l) => l.startsWith('Totale'))!.split(';');
+      const euro = (c: number) => (c / 100).toLocaleString('it-IT', { useGrouping: false, maximumFractionDigits: 2 });
+      expect(totale.at(-2)).toBe(euro(per.totali.previstoCentesimi));
+      expect(totale.at(-3)).toBe(euro(per.totali.fatturatoCentesimi));
+      expect(csv.text).toContain('consuntivi stimati');
+      const x = await get('carlo', '?formato=xlsx').buffer(true);
+      expect(x.headers['content-type']).toMatch(/spreadsheetml/);
     });
   });
 });

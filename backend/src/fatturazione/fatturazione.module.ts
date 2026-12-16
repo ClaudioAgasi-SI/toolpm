@@ -11,6 +11,8 @@ import { PianoFatturazione, PianoFatturazioneSchema, RataFatturazione, RataFattu
 import { MaturatoController } from './maturato/maturato.controller.js';
 import { MaturatoReportService } from './maturato/maturato-report.service.js';
 import { MaturatoService } from './maturato/maturato.service.js';
+import { PrevisioneController } from './previsione/previsione.controller.js';
+import { PrevisioneService } from './previsione/previsione.service.js';
 import { MaturazioneJob } from './rate/maturazione.job.js';
 import { SalController } from './sal/sal.controller.js';
 import { SalService } from './sal/sal.service.js';
@@ -24,7 +26,8 @@ import { RateService } from './rate/rate.service.js';
  * G0: migrazione 012 e permessi; G1: milestone di progetto (`milestone/`); G2: piani di fatturazione e rate a mano
  * e dei canoni (`piani/`); G3: ciclo delle rate, lavoro notturno ed elenco "Da fatturare" (`rate/`);
  * G4: ricavo maturato, rata del consuntivo e SAL interno alla chiusura del mese, rendiconto (`maturato/`);
- * G5: SAL per il cliente con ciclo, legame facoltativo con le rate e Word (`sal/`); previsione (G6) con il blocco successivo.
+ * G5: SAL per il cliente con ciclo, legame facoltativo con le rate e Word (`sal/`);
+ * G6: previsione di 24 mesi (`previsione/`).
  * `AccessoFatturazioneService` legge il progetto e i permessi di chi chiede (con i clienti del commerciale).
  */
 @Module({
@@ -37,8 +40,8 @@ import { RateService } from './rate/rate.service.js';
       { name: RataFatturazione.name, schema: RataFatturazioneSchema },
     ]),
   ],
-  controllers: [MilestoneController, PianiController, RateController, MaturatoController, SalController],
-  providers: [AccessoFatturazioneService, MilestoneService, PianiService, MaturazioneService, RateService, MaturazioneJob, MaturatoService, MaturatoReportService, SalService],
+  controllers: [MilestoneController, PianiController, RateController, MaturatoController, SalController, PrevisioneController],
+  providers: [AccessoFatturazioneService, MilestoneService, PianiService, MaturazioneService, RateService, MaturazioneJob, MaturatoService, MaturatoReportService, SalService, PrevisioneService],
   // Le Offerte creano la bozza del piano quando nasce il progetto dall'offerta vinta (RF-02).
   exports: [PianiService, MaturazioneJob],
 })

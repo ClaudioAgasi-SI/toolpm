@@ -11,7 +11,7 @@ interface Voce {
 
 /**
  * Pagina iniziale della sezione Fatturazione e SAL (fase 6): mostra a ciascuno le funzioni che lo riguardano.
- * Le voci senza percorso arrivano con il blocco G6 del piano; le milestone (G1) stanno nella pagina del progetto.
+ * Tutte le voci hanno ora il loro percorso (G1–G6); le milestone (G1) stanno nella pagina del progetto.
  */
 @Component({
   selector: 'app-fatturazione-inizio',
@@ -102,6 +102,7 @@ export class FatturazioneInizio {
       {
         titolo: 'Previsione',
         descrizione: 'Fatturato previsto nei prossimi 12 mesi accanto a quello registrato nei 12 passati.',
+        percorso: 'previsione',
       },
     );
     return voci;

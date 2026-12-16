@@ -273,6 +273,25 @@ export class MaturatoService implements OnModuleInit {
       .toArray();
   }
 
+  /**
+   * Ore approvate valorizzate degli accordi a consuntivo dei piani confermati, mese per mese (previsione, G6: media
+   * degli ultimi mesi). Chiave "progettoId|accordoId|AAAA-MM".
+   */
+  async consuntivoPerMesi(progetti: readonly ProgettoMaturato[], mesi: readonly string[]): Promise<Map<string, number>> {
+    const esito = new Map<string, number>();
+    if (!mesi.length || !progetti.length) return esito;
+    const ultimo = [...mesi].sort().at(-1)!;
+    const ctx = await this.contesto(progetti, fineDelMese(ultimo));
+    for (const piano of ctx.piani) {
+      const progetto = progetti.find((p) => String(p._id) === String(piano.progettoId));
+      if (!progetto) continue;
+      for (const a of piano.accordi.filter((x) => x.modalita === 'consuntivo')) {
+        for (const m of mesi) esito.set(`${String(progetto._id)}|${String(a._id)}|${m}`, totaleDettaglio(this.dettaglioAccordo(progetto, a, ctx, primoDelMese(m), fineDelMese(m))));
+      }
+    }
+    return esito;
+  }
+
   /** Righe del rendiconto mensile degli accordi a consuntivo: per ruolo (tariffa e importo) e per attività. */
   async righeRendiconto(progetto: ProgettoMaturato, accordi: readonly Accordo[], dal: Date, al: Date) {
     const ctx = await this.contesto([progetto], al);

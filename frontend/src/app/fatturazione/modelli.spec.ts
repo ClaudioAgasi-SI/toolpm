@@ -1,4 +1,4 @@
-import { corpoSal, dataBreve, dataCampo, giornateTesto, meseCorrente, problemaFatturaMultipla, type Sal, type StatoRata, testoScostamento } from './modelli';
+import { corpoSal, dataBreve, dataCampo, euroIntero, giornateTesto, meseCorrente, partiBarra, problemaFatturaMultipla, type Sal, type StatoRata, tacche, testoScostamento } from './modelli';
 
 describe('modelli della fatturazione', () => {
   it('date delle milestone senza fuso orario', () => {
@@ -47,5 +47,16 @@ describe('SAL per il cliente (G5)', () => {
       note: '  ',
     } as unknown as Sal;
     expect(corpoSal(s, ['r1'])).toEqual({ versione: 3, data: '2027-02-15', avanzamento: [{ attivitaId: 'a', percentuale: 35 }], percentualeComplessiva: null, mostraImporti: true, note: null, rate: ['r1'] });
+  });
+});
+
+describe('previsione (G6)', () => {
+  it('parti della barra, euro interi, tacche', () => {
+    expect(partiBarra({ importoCentesimi: 900000, stimatoCentesimi: 0, registratoCentesimi: 0 }, 'fatturato')).toEqual({ fatturato: 900000, rate: 0, stimato: 0 });
+    expect(partiBarra({ importoCentesimi: 1500000, stimatoCentesimi: 300000, registratoCentesimi: 200000 }, 'previsto')).toEqual({ fatturato: 200000, rate: 1000000, stimato: 300000 });
+    expect(euroIntero(1303667)).toBe('13.037 €');
+    expect(euroIntero(0)).toBe('0 €');
+    expect(tacche(3700000)).toEqual([0, 1000000, 2000000, 3000000, 4000000]);
+    expect(tacche(0)).toEqual([0]);
   });
 });

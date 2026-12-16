@@ -166,7 +166,7 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 | GET, POST | `/progetti/:id/sal`, `/sal/:id/{invio,esito}` | PM del progetto, PMSenior | SAL per il cliente e il suo ciclo |
 | GET | `/sal/:id/esporta?formato=docx` | chi vede il progetto (importi solo se mostrati e visibili) | SAL in Word, senza costi né margini |
 | GET | `/maturato?mese=&raggruppa=progetto\|cliente\|centroCosto&formato=` | `vedereFatturazione` | Ricavo maturato, fatturato, da emettere, anticipato |
-| GET | `/previsione?da=&mesi=12&raggruppa=&formato=` | `vedereFatturazione` | Fatturato previsto e registrato per mese |
+| GET | `/previsione?raggruppa=&formato=` | `vedereFatturazione` | Fatturato registrato dei 12 mesi passati e previsto dei 12 dal mese in corso |
 
 | Pagina | Percorso | Cosa mostra |
 | --- | --- | --- |

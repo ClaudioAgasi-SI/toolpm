@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { DatiMilestone, ElencoMaturato, RigaSal, Sal, ElencoMilestone, ElencoRate, MaturatoProgetto, Milestone, RigaRata, VistaPiano, VocePiano } from './modelli';
+import type { DatiMilestone, ElencoMaturato, Previsione, RigaSal, Sal, ElencoMilestone, ElencoRate, MaturatoProgetto, Milestone, RigaRata, VistaPiano, VocePiano } from './modelli';
 
 /** Chiamate a /api/fatturazione (fase 6). */
 @Injectable({ providedIn: 'root' })
@@ -103,5 +103,11 @@ export class FatturazioneApiService {
   }
   nuovoSal(id: string) {
     return this.http.post<Sal>(`${this.base}/sal/${id}/nuovo`, {});
+  }
+
+  // ---- Previsione (G6) ----
+
+  previsione(raggruppa: string) {
+    return this.http.get<Previsione>(`${this.base}/previsione`, { params: { raggruppa } });
   }
 }

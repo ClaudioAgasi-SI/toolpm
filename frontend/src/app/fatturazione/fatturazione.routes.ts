@@ -5,7 +5,7 @@ import { permessoRichiesto } from '../core/accesso';
  * Rotte della sezione Fatturazione e SAL (fase 6), montate sotto /fatturazione.
  * G0: pagina iniziale; G2: elenco dei piani (/fatturazione/progetti) e piano del progetto (/fatturazione/progetti/:id);
  * G3: da fatturare (/fatturazione/da-fatturare); G4: ricavo maturato (/fatturazione/maturato); G5: SAL per il cliente
- * (/fatturazione/sal, /fatturazione/sal/:id); previsione (G6).
+ * (/fatturazione/sal, /fatturazione/sal/:id); G6: previsione (/fatturazione/previsione).
  * Le milestone di progetto (G1) stanno nella scheda del progetto (decisione 15).
  */
 export const FATTURAZIONE_ROUTES: Routes = [
@@ -51,5 +51,11 @@ export const FATTURAZIONE_ROUTES: Routes = [
     title: 'SAL · ToolPM',
     canActivate: [permessoRichiesto('vedereFatturazione')],
     loadComponent: () => import('./sal-pagina').then((m) => m.SalPagina),
+  },
+  {
+    path: 'previsione',
+    title: 'Previsione di fatturazione · ToolPM',
+    canActivate: [permessoRichiesto('vedereFatturazione')],
+    loadComponent: () => import('./previsione').then((m) => m.PrevisionePagina),
   },
 ];

@@ -354,3 +354,53 @@ export function corpoSal(s: Sal, rateScelte: readonly string[]) {
   };
 }
 
+// ---- Previsione (G6) ----
+
+export interface CellaPrevisione {
+  importoCentesimi: number;
+  stimatoCentesimi: number;
+  registratoCentesimi: number;
+}
+
+export interface RigaPrevisione {
+  chiave: string;
+  codice: string | null;
+  nome: string;
+  mesi: CellaPrevisione[];
+  senzaDataCentesimi: number;
+  fatturatoCentesimi: number;
+  previstoCentesimi: number;
+}
+
+export interface Previsione {
+  corrente: string;
+  raggruppa: Raggruppa;
+  mesi: { mese: string; tipo: 'fatturato' | 'previsto' }[];
+  righe: RigaPrevisione[];
+  totali: { mesi: CellaPrevisione[]; fatturatoCentesimi: number; previstoCentesimi: number; stimatoCentesimi: number; senzaDataCentesimi: number };
+}
+
+/** Le tre parti di una barra: fatturato (registrato), rate previste, consuntivi stimati. */
+export function partiBarra(c: CellaPrevisione, tipo: 'fatturato' | 'previsto') {
+  if (tipo === 'fatturato') return { fatturato: c.importoCentesimi, rate: 0, stimato: 0 };
+  return { fatturato: c.registratoCentesimi, rate: c.importoCentesimi - c.registratoCentesimi - c.stimatoCentesimi, stimato: c.stimatoCentesimi };
+}
+
+/** Euro senza decimali, con il punto delle migliaia anche sotto i 10.000. */
+export function euroIntero(c: number): string {
+  const n = Math.round(c / 100);
+  return `${n < 0 ? '-' : ''}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} €`;
+}
+
+/** Mese breve: "dic 26". */
+export const meseBreve = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('it-IT', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+
+/** Valori della scala del grafico: 0 e 4 tacche "tonde" fino al massimo. */
+export function tacche(massimo: number): number[] {
+  if (massimo <= 0) return [0];
+  const passoGrezzo = massimo / 4;
+  const potenza = 10 ** Math.floor(Math.log10(passoGrezzo));
+  const passo = [1, 2, 2.5, 5, 10].map((x) => x * potenza).find((x) => x >= passoGrezzo)!;
+  return Array.from({ length: Math.ceil(massimo / passo) + 1 }, (_, i) => i * passo);
+}
+
