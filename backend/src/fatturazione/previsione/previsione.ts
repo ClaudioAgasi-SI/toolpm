@@ -29,7 +29,7 @@ export function mesiPrevisione(corrente: string, da = spostaMese(corrente, -MESI
 
 /** Periodo dalla query: `da` (AAAA-MM, di base 12 mesi prima di quello in corso) e `mesi` (1–36, di base 24). */
 export function leggiPeriodo(q: Record<string, unknown>, corrente: string): { da: string; mesi: number } {
-  const da = q.da === undefined || q.da === '' ? spostaMese(corrente, -MESI_PREVISIONE) : String(q.da);
+  const da = q.da === undefined || q.da === '' ? spostaMese(corrente, -MESI_PREVISIONE) : typeof q.da === 'string' ? q.da : '';
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(da)) throw new BadRequestException('da: mese nel formato AAAA-MM');
   const mesi = q.mesi === undefined || q.mesi === '' ? 2 * MESI_PREVISIONE : Number(q.mesi);
   if (!Number.isInteger(mesi) || mesi < 1 || mesi > MESI_MASSIMI) throw new BadRequestException(`mesi: un numero intero da 1 a ${MESI_MASSIMI}`);
