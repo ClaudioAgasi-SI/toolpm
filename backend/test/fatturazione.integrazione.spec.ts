@@ -5,6 +5,9 @@
  * G1: milestone di progetto (chi le vede, chi le gestisce, ciclo, ritardo, versione, storico).
  * G2: piano di fatturazione (accordi, rate a mano e dei canoni, importi nascosti al TL, conferma, correzioni,
  *     rate tolte e ripristinate, elenco, storico).
+ * G4: ricavo maturato (a corpo dallo storico degli avanzamenti, a consuntivo con tariffe dell'accordo e del listino,
+ *     pacchetto con il consumo), rata del consuntivo e SAL interno alla chiusura del mese, riapertura, raggruppamenti,
+ *     riepilogo del progetto, rendiconto, file.
  * G3: ciclo delle rate (lavoro notturno per data e canoni, via libera, milestone raggiunta, fattura singola e su
  *     più rate, storno, rate tolte da fatturare), elenco "Da fatturare" con filtri e file, storico.
  *
@@ -603,6 +606,192 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
       const ops = voci.map((v) => v.operazione);
       for (const op of ['stato: daFatturare', 'stato: fatturata', 'storno', 'stato: prevista', 'stato: annullata']) expect(ops).toContain(op);
       expect(voci.filter((v) => v.utente === 'sistema:fatturazione').map((v) => v.documento).sort((a, b) => a.localeCompare(b))).toEqual(['PORT · Assistenza, rata 1', 'PORT · Assistenza, rata 2', 'PORT · Sviluppo, rata 1']);
+    });
+  });
+  describe('G4 — consuntivo mensile e ricavo maturato', () => {
+    let cons: string;
+    let port: string;
+    const att: Record<string, mongoose.Types.ObjectId> = {};
+    const get = (chi: string, u: string) => api().get(`/api/fatturazione${u}`).set('Cookie', cookie[chi]);
+    const periodo = (azione: 'chiusura' | 'riapertura', body: object) => api().post(`/api/consuntivazione/periodi/202610/${azione}`).set('Cookie', cookie.carlo).send(body);
+    type Accordo = { nome: string; modalita: string; maturatoCentesimi: number | null; fatturatoCentesimi: number | null; daEmettereCentesimi: number | null; anticipatoCentesimi: number | null; avanzamento: number | null; giornate: number | null; avvisi: string[]; pacchetto: { consumate: number; residue: number; consumoPercento: number } | null; dettaglio: { ruolo: string | null; giornate: number; importoCentesimi: number | null }[] | null };
+    type Riga = { codice: string | null; nome: string; progetti: number; accordi: Accordo[] | null; maturatoCentesimi: number | null; giornate: number | null; avvisi: string[] };
+    const riga = (righe: Riga[], codice: string) => righe.find((r) => r.codice === codice)!;
+    const accordo = (r: Riga, nome: string) => r.accordi!.find((a) => a.nome === nome)!;
+
+    beforeAll(async () => {
+      const ruolo = async (codice: string, descrizione: string) => (await db.collection('ruoli').insertOne({ codice, descrizione, attivo: true })).insertedId;
+      const svs = await ruolo('SVS', 'Sviluppatore senior');
+      const pm = await ruolo('PMR', 'Project manager');
+      const ts = await ruolo('TS', 'Tester');
+      const dal = new Date('2020-01-01');
+      await db.collection('risorse').updateOne({ _id: risorsa.rita }, { $set: { storicoRuoli: [{ ruoloId: svs, dal }] } });
+      await db.collection('risorse').updateOne({ _id: risorsa.pino }, { $set: { storicoRuoli: [{ ruoloId: pm, dal }] } });
+      await db.collection('risorse').updateOne({ _id: risorsa.sara }, { $set: { storicoRuoli: [{ ruoloId: ts, dal }] } });
+      // Il PM non ha tariffa nell'accordo: listino standard 650 € meno lo sconto del 20% = 520 €.
+      await db.collection('listino_vendita').insertOne({ ruoloId: pm, clienteId: null, centesimiGiorno: 65000, validoDal: dal, validoAl: null }, { bypassDocumentValidation: true });
+      const portDoc = (await db.collection('progetti').findOne({ codice: 'PORT' }))!;
+      port = String(portDoc._id);
+      const id = (
+        await db.collection('progetti').insertOne({ ...portDoc, _id: undefined, codice: 'CONS', titolo: 'Evolutive', percentualeCompletamento: 0, approvatori: [{ risorsaId: risorsa.paola, profilo: 'PM' }] })
+      ).insertedId;
+      cons = String(id);
+      for (const codice of ['CA1', 'CA2']) {
+        att[codice] = (await db.collection('attivita').insertOne({ progettoId: id, codice, descrizione: `Attività ${codice}`, stato: 'attiva', stimaGiorni: 10, percentualeCompletamento: 0, risorseAssegnateIds: [] })).insertedId;
+      }
+      // Ottobre 2026: rita (SVS) 18,5 giornate su CA1, pino (PM) 4 su CA1 e 17 su CA2 (pacchetto), sara (TS, senza
+      // tariffa) mezza giornata su CA1; una riga solo inviata di rita non conta.
+      const giornate: { r: mongoose.Types.ObjectId; giorno: number; righe: { a: string; minuti: number; stato?: string }[] }[] = [];
+      for (let g = 1; g <= 18; g++) giornate.push({ r: risorsa.rita, giorno: g, righe: [{ a: 'CA1', minuti: 480 }] });
+      giornate.push({ r: risorsa.rita, giorno: 19, righe: [{ a: 'CA1', minuti: 240 }, { a: 'CA1', minuti: 240, stato: 'inviata' }] });
+      for (let g = 1; g <= 4; g++) giornate.push({ r: risorsa.pino, giorno: g, righe: [{ a: 'CA1', minuti: 480 }] });
+      for (let g = 5; g <= 21; g++) giornate.push({ r: risorsa.pino, giorno: g, righe: [{ a: 'CA2', minuti: 480 }] });
+      giornate.push({ r: risorsa.sara, giorno: 2, righe: [{ a: 'CA1', minuti: 240 }] });
+      await db.collection('consuntivi').insertMany(
+        giornate.map((x) => ({
+          risorsaId: x.r,
+          data: new Date(Date.UTC(2026, 9, x.giorno)),
+          mese: '202610',
+          versione: 1,
+          righe: x.righe.map((y) => ({ _id: new mongoose.Types.ObjectId(), progettoId: id, attivitaId: att[y.a], centroCostoId: portDoc.centroCostoId, tipologiaId: new mongoose.Types.ObjectId(), tipologiaCodice: 'ORDINARIA', minuti: y.minuti, stato: y.stato ?? 'approvata' })),
+        })),
+        { bypassDocumentValidation: true },
+      );
+      // PORT, a corpo 30.000 €: 20% dal 20 settembre, 55% dal 20 novembre.
+      await db.collection('progetti').updateOne({ _id: portDoc._id }, { $set: { percentualeCompletamento: 55 } });
+      await db.collection('avanzamenti').insertMany([
+        { progettoId: portDoc._id, valorePrecedente: 0, valoreNuovo: 20, il: new Date('2026-09-20T10:00:00Z'), da: 'x' },
+        { progettoId: portDoc._id, valorePrecedente: 20, valoreNuovo: 55, il: new Date('2026-11-20T10:00:00Z'), da: 'x' },
+      ]);
+      const piano = await api()
+        .put(`/api/fatturazione/progetti/${cons}/piano`)
+        .set('Cookie', cookie.paola)
+        .send({
+          versione: 0,
+          accordi: [
+            { modalita: 'consuntivo', nome: 'Evolutive', valoreCentesimi: 2000000, tariffe: [{ ruoloId: String(svs), centesimiGiorno: 38000 }], scontoPercento: 20, attivitaIds: [String(att.CA1)], dal: '2026-01-01' },
+            {
+              modalita: 'pacchetto',
+              nome: 'Assistenza',
+              valoreCentesimi: 1000000,
+              giornateAcquistate: 20,
+              attivitaIds: [String(att.CA2)],
+              rate: [{ numero: null, descrizione: 'Alla firma', percentuale: 100, importoCentesimi: null, dataPrevista: '2026-12-01', condizione: 'data', milestoneId: null }],
+            },
+          ],
+        });
+      expect(piano.status).toBe(200);
+      const conf = await api().post(`/api/fatturazione/progetti/${cons}/piano/conferma`).set('Cookie', cookie.paola).send({ versione: piano.body.piano.versione });
+      expect(conf.status).toBe(200);
+    });
+
+    it('mese aperto: maturato calcolato al momento per accordo', async () => {
+      const r = await get('paola', '/maturato?mese=2026-10');
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ mese: '2026-10', nome: 'ottobre 2026', chiuso: false, salvato: false, raggruppa: 'progetto', vedeEuro: true });
+      expect(r.body.al).toBe('2026-10-31T00:00:00.000Z');
+      const c = riga(r.body.righe, 'CONS');
+      const ev = accordo(c, 'Evolutive');
+      expect(ev).toMatchObject({ modalita: 'consuntivo', giornate: 23, maturatoCentesimi: 911000, fatturatoCentesimi: 0, daEmettereCentesimi: 911000 });
+      expect(ev.dettaglio!.map((x) => [x.ruolo, x.giornate, x.importoCentesimi])).toEqual(
+        expect.arrayContaining([
+          ['Sviluppatore senior', 18.5, 703000],
+          ['Project manager', 4, 208000],
+          ['Tester', 0.5, null],
+        ]),
+      );
+      expect(ev.avvisi).toEqual(['Tester: giornate senza tariffa di vendita, non valorizzate']);
+      const as = accordo(c, 'Assistenza');
+      expect(as).toMatchObject({ giornate: 17, maturatoCentesimi: 850000, pacchetto: { consumate: 17, residue: 3, consumoPercento: 85 }, avvisi: ['Pacchetto consumato al 85%'] });
+      // PORT a corpo al 20% di fine ottobre; novembre al 55%.
+      expect(accordo(riga(r.body.righe, 'PORT'), 'Sviluppo')).toMatchObject({ avanzamento: 20, maturatoCentesimi: 600000, fatturatoCentesimi: 0, daEmettereCentesimi: 600000 });
+      const nov = await get('paola', '/maturato?mese=2026-11');
+      expect(accordo(riga(nov.body.righe, 'PORT'), 'Sviluppo')).toMatchObject({ avanzamento: 55, maturatoCentesimi: 1650000 });
+      expect((await get('paola', '/maturato?mese=2099-01')).status).toBe(400);
+      expect((await get('paola', '/maturato?raggruppa=boh')).status).toBe(400);
+    });
+
+    it('alla chiusura del mese nasce la rata del consuntivo e si salva il SAL interno', async () => {
+      const c = await periodo('chiusura', { forzata: true, motivazione: 'Riga di rita da rivedere' });
+      expect(c.status).toBe(200);
+      const piano = (await get('paola', `/progetti/${cons}/piano`)).body as { rate: { numero: number; condizione: string; stato: string; importoCentesimi: number; descrizione: string; pronta: { perche: string } }[] };
+      const rata = piano.rate.find((x) => x.condizione === 'consuntivo')!;
+      expect(rata).toMatchObject({ numero: 1, stato: 'daFatturare', importoCentesimi: 911000, descrizione: 'Consuntivo di ottobre 2026', pronta: { perche: 'consuntivo' } });
+      const salvate = await db.collection('maturato_mensile').find({ mese: '2026-10' }).toArray();
+      expect(salvate.filter((x) => String(x.progettoId) === cons).map((x) => [x.nome, x.maturatoCentesimi])).toEqual(
+        expect.arrayContaining([
+          ['Evolutive', 911000],
+          ['Assistenza', 850000],
+        ]),
+      );
+      const r = await get('paola', '/maturato?mese=2026-10');
+      expect(r.body).toMatchObject({ chiuso: true, salvato: true });
+      expect(accordo(riga(r.body.righe, 'CONS'), 'Evolutive')).toMatchObject({ maturatoCentesimi: 911000, avvisi: ['Tester: giornate senza tariffa di vendita, non valorizzate'] });
+      // Il SAL salvato non cambia se cambiano i dati.
+      await db.collection('progetti').updateOne({ codice: 'PORT' }, { $set: { titolo: 'Portale ordini' } });
+      await db.collection('avanzamenti').insertOne({ progettoId: new mongoose.Types.ObjectId(port), valorePrecedente: 55, valoreNuovo: 55, il: new Date('2026-10-10T10:00:00Z'), da: 'x' });
+      expect(accordo(riga((await get('paola', '/maturato?mese=2026-10')).body.righe, 'PORT'), 'Sviluppo').maturatoCentesimi).toBe(600000);
+      await db.collection('avanzamenti').deleteOne({ il: new Date('2026-10-10T10:00:00Z') });
+    });
+
+    it('riaprendo il mese rata e SAL interno si tolgono e si rifanno; con la rata fatturata non si riapre', async () => {
+      expect((await periodo('riapertura', { motivazione: 'Correzione ore' })).status).toBe(200);
+      expect(await db.collection('rate_fatturazione').countDocuments({ condizione: 'consuntivo' })).toBe(0);
+      expect(await db.collection('maturato_mensile').countDocuments({ mese: '2026-10' })).toBe(0);
+      expect((await get('paola', '/maturato?mese=2026-10')).body).toMatchObject({ chiuso: false, salvato: false });
+      expect((await periodo('chiusura', { forzata: true, motivazione: 'Di nuovo' })).status).toBe(200);
+      const rata = (await db.collection('rate_fatturazione').findOne({ condizione: 'consuntivo' }))!;
+      expect(rata).toMatchObject({ numero: 1, importoCentesimi: 911000 });
+      const f = await api()
+        .post(`/api/fatturazione/rate/${String(rata._id)}/fatturata`)
+        .set('Cookie', cookie.carlo)
+        .send({ versione: rata.versione, data: '2026-11-05', numero: 'FT/CONS/10' });
+      expect(f.status).toBe(200);
+      const r = await periodo('riapertura', { motivazione: 'Altra correzione' });
+      expect(r.status).toBe(409);
+      expect(r.body.message).toMatch(/già fatturate/);
+      expect(await db.collection('periodi').findOne({ mese: '202610' })).toMatchObject({ stato: 'chiuso' });
+      // Novembre (aperto): la rata di ottobre è fatturata il 5 novembre.
+      const nov = await get('paola', '/maturato?mese=2026-11');
+      expect(accordo(riga(nov.body.righe, 'CONS'), 'Evolutive')).toMatchObject({ maturatoCentesimi: 911000, fatturatoCentesimi: 911000, daEmettereCentesimi: 0 });
+    });
+
+    it('raggruppamenti, visibilità e file', async () => {
+      const cl = await get('carlo', '/maturato?mese=2026-10&raggruppa=cliente');
+      expect(cl.body.righe).toHaveLength(1);
+      expect(cl.body.righe[0]).toMatchObject({ codice: 'ACME', nome: 'Acme S.p.A.', progetti: 2, maturatoCentesimi: 911000 + 850000 + 600000, accordi: null });
+      expect(cl.body.totali.maturatoCentesimi).toBe(2361000);
+      const cc = await get('carlo', '/maturato?mese=2026-10&raggruppa=centroCosto');
+      expect(cc.body.righe[0]).toMatchObject({ codice: 'CDC-FAT', progetti: 2 });
+      // tito (TL di PORT) vede PORT senza importi; CONS no.
+      const t = await get('tito', '/maturato?mese=2026-10');
+      expect(t.body.vedeEuro).toBe(false);
+      expect(t.body.righe.map((x: Riga) => x.codice)).toEqual(['PORT']);
+      expect(t.body.righe[0]).toMatchObject({ maturatoCentesimi: null });
+      expect(t.body.totali.maturatoCentesimi).toBeNull();
+      expect((await get('ugo', '/maturato?mese=2026-10')).body.righe).toEqual([]);
+      expect((await get('rita', '/maturato')).status).toBe(403);
+      const csv = await get('carlo', '/maturato?mese=2026-10&formato=csv');
+      expect(csv.status).toBe(200);
+      for (const x of ['Ricavo maturato di ottobre 2026', 'SAL interno salvato', 'CONS', 'Evolutive', 'Pacchetto consumato al 85%', 'Totale']) expect(csv.text).toContain(x);
+    });
+
+    it('riepilogo del progetto e rendiconto del mese', async () => {
+      const r = await get('paola', `/progetti/${cons}/maturato?mese=2026-10`);
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ chiuso: true, salvato: true, consuntivo: true, totali: { maturatoCentesimi: 1761000 } });
+      // La rata del pacchetto (1° dicembre) è maturata alla conferma del piano.
+      expect(r.body.rate).toEqual({ valoreCentesimi: 3000000, previsteCentesimi: 0, daFatturareCentesimi: 1000000, fatturateCentesimi: 911000 });
+      expect((await get('tito', `/progetti/${port}/maturato?mese=2026-10`)).body).toMatchObject({ vedeEuro: false, rate: null, totali: { maturatoCentesimi: null } });
+      expect((await get('ugo', `/progetti/${cons}/maturato`)).status).toBe(404);
+      const x = await get('paola', `/progetti/${cons}/rendiconto?mese=2026-10&formato=csv`);
+      expect(x.status).toBe(200);
+      for (const t of ['Rendiconto di ottobre 2026', 'Evolutive', 'Sviluppatore senior', 'Project manager;4;520;2080', 'Tester;0,5;;', 'Totale;;23;;9110']) expect(x.text).toContain(t);
+      const xl = await get('paola', `/progetti/${cons}/rendiconto?mese=2026-10`).buffer(true);
+      expect(xl.headers['content-type']).toMatch(/spreadsheetml/);
+      expect((await get('tito', `/progetti/${port}/rendiconto?mese=2026-10`)).status).toBe(404);
+      expect((await get('paola', `/progetti/${port}/rendiconto?mese=2026-10`)).status).toBe(404);
+      expect((await get('paola', `/progetti/${cons}/rendiconto`)).status).toBe(400);
     });
   });
 });

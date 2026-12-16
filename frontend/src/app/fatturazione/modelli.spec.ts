@@ -1,4 +1,4 @@
-import { dataBreve, dataCampo, problemaFatturaMultipla, type StatoRata, testoScostamento } from './modelli';
+import { dataBreve, dataCampo, giornateTesto, meseCorrente, problemaFatturaMultipla, type StatoRata, testoScostamento } from './modelli';
 
 describe('modelli della fatturazione', () => {
   it('date delle milestone senza fuso orario', () => {
@@ -24,5 +24,14 @@ describe('fattura su più rate (G3)', () => {
     expect(problemaFatturaMultipla([riga('daFatturare', 'a'), riga('daFatturare', 'a')])).toBeNull();
     expect(problemaFatturaMultipla([riga('daFatturare', 'a'), riga('fatturata', 'a')])).toBe('Si fatturano solo rate da fatturare');
     expect(problemaFatturaMultipla([riga('daFatturare', 'a'), riga('daFatturare', 'b')])).toBe('Una fattura è di un solo cliente');
+  });
+});
+
+describe('ricavo maturato (G4)', () => {
+  it('giornate e mese corrente', () => {
+    expect(giornateTesto(18.5)).toBe('18,5');
+    expect(giornateTesto(0.2083)).toBe('0,21');
+    expect(giornateTesto(null)).toBe('—');
+    expect(meseCorrente()).toMatch(/^\d{4}-\d{2}$/);
   });
 });

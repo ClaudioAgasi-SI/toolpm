@@ -36,6 +36,7 @@ export const NOMI_OPERAZIONE: Record<string, string> = {
   'stato: daFatturare': 'Rata da fatturare',
   'stato: fatturata': 'Rata fatturata',
   storno: 'Fattura stornata',
+  eliminazione: 'Eliminazione',
 };
 
 /** Nomi delle collection dello storico. */

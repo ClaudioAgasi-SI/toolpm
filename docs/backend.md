@@ -301,7 +301,7 @@ Chi scrive nello storico (`AuditService.registra` nella stessa transazione della
 | `offerte` (fase 5) | `creazione`, `modifica` (testata), `stato: <nuovo stato>` (con revisione, prezzo e margine, nota o motivo), `progetto` (progetto creato dall'offerta vinta) |
 | `milestone_progetto` (fase 6) | `creazione`, `modifica`, `stato: raggiunta` (con la data effettiva), `stato: annullata` (con il motivo), `stato: pianificata` |
 | `piani_fatturazione` (fase 6) | `creazione` (anche dall'offerta vinta), `modifica` (riassunto di accordi e rate a mano), `stato: confermato` |
-| `rate_fatturazione` (fase 6) | `stato: annullata` (con il motivo), `stato: prevista`, `stato: daFatturare` (con il perché: data, canone, viaLibera, milestone; dal lavoro notturno con l'utente `sistema:fatturazione`), `stato: fatturata` (numero, data, importo, nota), `storno` (fattura stornata e motivo) |
+| `rate_fatturazione` (fase 6) | `stato: annullata` (con il motivo), `stato: prevista`, `stato: daFatturare` (con il perché: data, canone, viaLibera, milestone; dal lavoro notturno con l'utente `sistema:fatturazione`), `stato: fatturata` (numero, data, importo, nota), `storno` (fattura stornata e motivo), dal G4 `creazione` (rata del consuntivo alla chiusura del mese) ed `eliminazione` (rata del consuntivo tolta alla riapertura) |
 | `offerte_revisioni` (fase 5) | `modifica` della stima: giorni, gruppi, contingenza, sconto, prezzo a corpo, condizioni |
 
 La funzione `differenze(prima, dopo, tolti)` di `audit.service.ts` tiene i soli campi cambiati. Le percentuali di completamento hanno già il loro storico (`avanzamenti`).
@@ -548,7 +548,17 @@ Sezione Fatturazione e SAL; analisi in [analisi-fatturazione.md](analisi-fattura
   | POST | `/api/fatturazione/rate/:id/storno` | come sopra | {versione, motivo}: la fattura va negli `storni` e la rata torna da fatturare |
   | POST | `/api/fatturazione/rate/:id/annulla` | PM del progetto, PMSenior, controller | Dal G3 toglie anche una rata da fatturare (non una fatturata) |
 
-  Le rate di progetti di cui non si vedono gli euro sono 404. Nel piano del progetto (`GET .../piano`) ogni rata ha anche `pronta` e, a chi vede gli euro, `fattura`, `storni` e `azioni` {viaLibera, fattura, storno, togli}.
+  Le rate di progetti di cui non si vedono gli euro sono 404.
+- **Ricavo maturato (blocco G4)** (`maturato/`: regole pure in `maturato.ts` con test — mesi, avanzamento alla data dallo storico `avanzamenti`, tariffa del ruolo dall'accordo o dal listino di vendita alla data del lavoro meno lo sconto, dettaglio per ruolo con un arrotondamento per riga, maturato a corpo, consuntivo, pacchetto e canone, fatturato fino alla data, da emettere e anticipato, avvisi — `MaturatoService`, `MaturatoReportService`, `MaturatoController`).
+  - **Calcolo** (`MaturatoService.calcola`): per i piani confermati, per accordo, alla data D. Ore: righe di consuntivo `approvata` o `chiusa` del progetto fino a D, dentro le date dell'accordo e sulle sue attività se indicate; ruolo della risorsa alla data (`storicoRuoli`), giornate = minuti / 60 / `oreGiorno`. Avvisi: ruoli senza tariffa, tetti superati, pacchetto oltre la soglia (`sogliaPacchettoPercento`) o oltre le giornate acquistate, avanzamento fermo da più di `avanzamentoVecchioGiorni`, più accordi a ore senza attività.
+  - **Chiusura e riapertura del mese** (scelta T3): `PeriodiService.registraAscoltatore` chiama `MaturatoService` nella stessa transazione. Alla chiusura per ogni accordo a consuntivo con ore nel mese nasce la rata `condizione: consuntivo`, da fatturare (`pronta.perche: consuntivo`), descrizione "Consuntivo di <mese>", `periodo` il mese, `dettaglio` per ruolo (giornate, tariffa, importo); poi si salva il SAL interno di tutti i progetti con piano confermato in `maturato_mensile` (una riga per accordo, anche con nome, consumo dei pacchetti, dettaglio e avvisi). Alla riapertura si tolgono rate del consuntivo e SAL interno del mese (storico `eliminazione`); se una di quelle rate è fatturata la riapertura è rifiutata (409).
+
+  | Metodo | Percorso | Chi | Descrizione |
+  |---|---|---|---|
+  | GET | `/api/fatturazione/maturato?mese=&raggruppa=&formato=` | chi vede la fatturazione (importi solo dei progetti di cui vede gli euro; al TL giornate e avanzamento) | Mese AAAA-MM (default il corrente; futuro 400): chiuso → SAL interno salvato (`salvato: true`), aperto → calcolato alla fine del mese o a oggi. `raggruppa` `progetto` (con gli accordi), `cliente`, `centroCosto`; `totali`; con `formato` Excel o CSV |
+  | GET | `/api/fatturazione/progetti/:id/maturato?mese=` | chi vede la fatturazione del progetto | Accordi del mese con consumo dei pacchetti e avvisi, totali, `rate` {valoreCentesimi (corpo, consuntivo stimato, pacchetti e rate dei canoni non tolte), previste, daFatturare, fatturate} solo a chi vede gli euro; `piano: null` senza piano |
+  | GET | `/api/fatturazione/progetti/:id/rendiconto?mese=&formato=` | chi vede gli euro del progetto | Rendiconto del mese degli accordi a consuntivo (decisione 12): fogli "Per ruolo" (giornate, tariffa, importo) e "Per attività"; Excel di default, CSV del primo foglio; 404 senza accordi a consuntivo confermati |
+ Nel piano del progetto (`GET .../piano`) ogni rata ha anche `pronta` e, a chi vede gli euro, `fattura`, `storni` e `azioni` {viaLibera, fattura, storno, togli}.
 
 ### Health — `/api/health`
 

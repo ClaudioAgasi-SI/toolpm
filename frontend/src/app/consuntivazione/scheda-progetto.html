@@ -90,6 +90,10 @@
         margine previsto {{ euro(o.marginePrevistoCentesimi) }}{{ o.marginePrevistoPercento != null ? ' (' + percentoOfferta(o.marginePrevistoPercento) + ')' : '' }}.
       </p>
     }
+    @if (sessione.puo('vedereFatturazione')) {
+      <!-- Fase 6, G4: numeri della fatturazione del progetto (solo con un piano confermato e visibile). -->
+      <app-riepilogo-fatturazione [progettoId]="id()" titolo="Fatturazione" [collegamento]="true" />
+    }
     <p class="tenue piccolo">
       Un giorno vale {{ s.oreGiorno }} ore. Nel periodo dal {{ data(s.periodo.da) }} al {{ data(s.periodo.a) }}: {{ totaleOre(s.nelPeriodo.minuti) }} h ({{ gg(s.nelPeriodo.giorni) }} gg){{ s.vedeEuro ? ', ' + costo(s.nelPeriodo) : '' }}.
     </p>

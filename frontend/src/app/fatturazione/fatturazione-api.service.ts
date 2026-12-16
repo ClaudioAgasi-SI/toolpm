@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { DatiMilestone, ElencoMilestone, ElencoRate, Milestone, RigaRata, VistaPiano, VocePiano } from './modelli';
+import type { DatiMilestone, ElencoMaturato, ElencoMilestone, ElencoRate, MaturatoProgetto, Milestone, RigaRata, VistaPiano, VocePiano } from './modelli';
 
 /** Chiamate a /api/fatturazione (fase 6). */
 @Injectable({ providedIn: 'root' })
@@ -64,5 +64,14 @@ export class FatturazioneApiService {
   }
   storna(id: string, versione: number, motivo: string) {
     return this.http.post<RigaRata>(`${this.base}/rate/${id}/storno`, { versione, motivo });
+  }
+
+  // ---- Ricavo maturato (G4) ----
+
+  maturato(filtri: Record<string, string>) {
+    return this.http.get<ElencoMaturato>(`${this.base}/maturato`, { params: filtri });
+  }
+  maturatoProgetto(id: string, mese?: string) {
+    return this.http.get<MaturatoProgetto>(`${this.base}/progetti/${id}/maturato`, { params: mese ? { mese } : {} });
   }
 }

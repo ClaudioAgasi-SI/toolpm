@@ -1,3 +1,4 @@
+import { RiepilogoFatturazione } from './riepilogo-fatturazione';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -26,7 +27,7 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
  */
 @Component({
   selector: 'app-piano-progetto',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, RiepilogoFatturazione],
   template: `
     @if (vista(); as v) {
       <p class="naviga">
@@ -79,6 +80,10 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
             }
           </span>
         </div>
+      }
+
+      @if (v.piano?.stato === 'confermato' && !modificato()) {
+        <app-riepilogo-fatturazione [progettoId]="v.progetto._id" />
       }
 
       @if (!v.piano && !accordi.length) {

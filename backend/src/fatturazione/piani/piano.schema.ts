@@ -115,6 +115,8 @@ export class RataFatturazione {
   @Prop({ type: ObjectId, default: null }) milestoneId: Id | null;
   @Prop({ type: ObjectId, default: null }) salId: Id | null;
   @Prop({ type: SchemaFactory.createForClass(PeriodoRata), default: null }) periodo: PeriodoRata | null;
+  /** Rate del consuntivo (G4): giornate, tariffa e importo per ruolo del mese. */
+  @Prop({ type: [mongoose.Schema.Types.Mixed], default: null }) dettaglio: Record<string, unknown>[] | null;
   @Prop({ type: String, enum: STATI_RATA, default: 'prevista' }) stato: StatoRata;
   @Prop({ type: SchemaFactory.createForClass(FirmaRata), default: null }) annullamento: FirmaRata | null;
   /** Quando e perché la rata è diventata da fatturare (G3). */

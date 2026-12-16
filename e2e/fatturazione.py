@@ -11,8 +11,14 @@ con il valore e il piano nello Storico.
 G3: pina dà il via libera alla prima rata e segna raggiunta la milestone del collaudo (la terza rata diventa da
 fatturare); carlo (controller) in Da fatturare mette le due rate su una fattura, ne storna una, la rifattura con un
 importo diverso spiegato in una nota e scarica il CSV; tito (TL) non vede rate; nello Storico i passaggi delle rate.
+G4 (dati di scripts/e2e-fatturazione.mjs: 12 giornate SVS approvate su ALFA nel mese scorso, avanzamento al 30%): pina
+aggiunge al piano un accordo a consuntivo a 400 € al giorno; carlo chiude il mese scorso e trova in Da fatturare la rata
+del consuntivo da 4.800 €, poi in Ricavo maturato il SAL interno salvato (consuntivo 4.800 €, a corpo 9.000 € al 30%)
+per progetto e per cliente, e ne scarica il CSV; pina scarica dal piano il rendiconto del mese; la scheda costi di ALFA
+mostra la fatturazione; tito vede il maturato senza euro.
 
-Prima: database preparato con backend/scripts/e2e-prepara.mjs, backend e frontend avviati (e2e/README.md).
+Prima: database preparato con backend/scripts/e2e-prepara.mjs e poi backend/scripts/e2e-fatturazione.mjs, backend e
+frontend avviati (e2e/README.md).
 Uso:  python3 e2e/fatturazione.py      (BASE=http://localhost:4201/toolpm, CHROME=/usr/bin/google-chrome)
 """
 import datetime
@@ -48,6 +54,17 @@ def apri_alfa(p):
 oggi = datetime.date.today()
 passata = (oggi - datetime.timedelta(days=5)).isoformat()
 futura = (oggi + datetime.timedelta(days=40)).isoformat()
+API = re.sub(r'/toolpm/?$', '', BASE)
+inizio_scorso = (oggi.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
+mese_scorso = inizio_scorso.strftime('%Y-%m')
+
+
+def scaricato_csv(p, pulsante):
+    """Clic su un pulsante Scarica, voce CSV: il testo del file."""
+    with p.expect_download() as d:
+        pulsante.click()
+        p.get_by_role('menuitem', name=re.compile('CSV')).click()
+    return open(d.value.path(), encoding='utf-8-sig').read()
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=CHROME)
@@ -261,6 +278,72 @@ with sync_playwright() as pw:
     expect(storico).to_contain_text('Rata fatturata')
     expect(storico).to_contain_text('Fattura stornata')
     expect(storico).to_contain_text('Rata da fatturare')
+
+    passo('G4: pina aggiunge al piano di ALFA un accordo a consuntivo a 400 € al giorno')
+    entra(p, 'pina')
+    p.goto(url_piano)
+    p.locator('.barra .aggiungi').get_by_role('button', name='A consuntivo').click()
+    evolutive = p.locator('section.accordo').nth(2)
+    evolutive.locator('input[name=nome-2]').fill('Evolutive')
+    evolutive.locator('input[name=valore-2]').fill('20000')
+    evolutive.get_by_role('button', name='+ Tariffa').click()
+    evolutive.locator('select[name="ruolo-2-0"]').select_option(label='SVS · Sviluppatore senior')
+    evolutive.locator('input[name="tariffa-2-0"]').fill('400')
+    evolutive.locator('input[name=dal-2]').fill(inizio_scorso.isoformat())
+    p.get_by_role('button', name='Salva').click()
+    expect(p.locator('app-riepilogo-fatturazione tr[data-accordo=Evolutive]')).to_be_visible()
+
+    passo('G4: carlo chiude il mese scorso e trova la rata del consuntivo da 4.800 €')
+    entra(p, 'carlo')
+    r = p.request.post(f'{API}/api/consuntivazione/periodi/{mese_scorso.replace("-", "")}/chiusura', data={})
+    assert r.ok, (r.status, r.text())
+    p.goto(f'{BASE}/fatturazione/da-fatturare')
+    rata = p.locator('tr[data-rata="ALFA-Evolutive-1"]')
+    expect(rata).to_contain_text('Chiusura del mese')
+    expect(rata).to_contain_text('4.800,00 €')
+
+    passo('G4: carlo vede il ricavo maturato del mese chiuso, per progetto e per cliente, e scarica il CSV')
+    p.goto(f'{BASE}/fatturazione')
+    p.get_by_role('link', name='Ricavo maturato').click()
+    expect(p.get_by_role('heading', name='Ricavo maturato')).to_be_visible()
+    p.locator('input[name=mese]').fill(mese_scorso)
+    expect(p.locator('p.fonte')).to_contain_text('SAL interno salvato')
+    ev = p.locator('tr[data-accordo="ALFA-Evolutive"]')
+    expect(ev).to_contain_text('12')
+    expect(ev).to_contain_text('4.800,00 €')
+    sv = p.locator('tr[data-accordo="ALFA-Sviluppo"]')
+    expect(sv).to_contain_text('30%')
+    expect(sv).to_contain_text('9.000,00 €')
+    expect(p.locator('tr[data-riga=ALFA]')).to_contain_text('13.800,00 €')
+    p.screenshot(path=f'{SCREENSHOT}/e2e-fatturazione-maturato.png', full_page=True)
+    testo = scaricato_csv(p, p.get_by_role('button', name=re.compile('Scarica')))
+    assert 'SAL interno salvato' in testo and 'Evolutive' in testo and 'Totale' in testo, testo
+    p.locator('select[name=raggruppa]').select_option('cliente')
+    expect(p.locator('table.maturato tbody tr').first).to_contain_text('1 progetto')
+    expect(p.locator('table.maturato tfoot')).to_contain_text('13.800,00 €')
+
+    passo('G4: pina scarica dal piano il rendiconto del mese scorso; la scheda costi mostra la fatturazione')
+    entra(p, 'pina')
+    p.goto(url_piano)
+    riepilogo = p.locator('app-riepilogo-fatturazione')
+    riepilogo.locator('input[name=mese-riepilogo]').fill(mese_scorso)
+    expect(riepilogo).to_contain_text('mese chiuso, SAL interno salvato')
+    expect(riepilogo.locator('tr[data-accordo=Evolutive]')).to_contain_text('4.800,00 €')
+    testo = scaricato_csv(p, riepilogo.get_by_role('button', name=re.compile('Scarica il rendiconto')))
+    assert 'Sviluppatore senior' in testo and '4800' in testo, testo
+    p.goto(url_piano.replace('/fatturazione/progetti/', '/consuntivazione/progetti/'))
+    scheda = p.locator('app-riepilogo-fatturazione')
+    expect(scheda.get_by_role('heading', name='Fatturazione')).to_be_visible()
+    expect(scheda).to_contain_text('Valore del piano')
+    expect(scheda.get_by_role('link', name='Piano di fatturazione →')).to_be_visible()
+
+    passo('G4: tito vede il ricavo maturato di ALFA senza euro')
+    entra(p, 'tito')
+    p.goto(f'{BASE}/fatturazione/maturato')
+    p.locator('input[name=mese]').fill(mese_scorso)
+    expect(p.locator('tr[data-accordo="ALFA-Evolutive"]')).to_contain_text('12')
+    expect(p.locator('table.maturato')).not_to_contain_text('€')
+    expect(p.locator('table.maturato th', has_text='Maturato')).to_have_count(0)
 
     browser.close()
     print('Prova della Fatturazione superata.')

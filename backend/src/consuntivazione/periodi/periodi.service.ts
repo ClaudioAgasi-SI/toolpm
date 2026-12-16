@@ -10,6 +10,15 @@ import { Consuntivo, type StatoRiga } from '../consuntivi/consuntivo.schema.js';
 import { meseDi, oggiInItalia, testoData } from '../consuntivi/regole-giornata.js';
 import { Periodo } from './periodo.schema.js';
 
+/**
+ * Chi deve reagire alla chiusura o alla riapertura di un mese, nella stessa transazione (fase 6, G4, scelta T3):
+ * per esempio la fatturazione crea le rate del consuntivo e salva il ricavo maturato. Un errore annulla tutto.
+ */
+export interface AscoltatorePeriodi {
+  chiusura(mese: string, session: ClientSession, utenteId: string): Promise<unknown>;
+  riapertura(mese: string, session: ClientSession, utenteId: string): Promise<unknown>;
+}
+
 /** Stati che bloccano la chiusura (decisione 4): righe non ancora approvate dal PM. */
 const NON_APPROVATI: StatoRiga[] = ['bozza', 'inviata', 'approvataTL', 'respinta'];
 const MAX_ELENCO = 200;
@@ -49,6 +58,13 @@ export class PeriodiService {
     @InjectConnection() private readonly connection: Connection,
     private readonly audit: AuditService,
   ) {}
+
+  private readonly ascoltatori: AscoltatorePeriodi[] = [];
+
+  /** Registra chi deve reagire a chiusure e riaperture (chiamato all'avvio dagli altri moduli). */
+  registraAscoltatore(a: AscoltatorePeriodi) {
+    this.ascoltatori.push(a);
+  }
 
   /** Mesi chiusi tra quelli indicati (AAAAMM), per i controlli degli altri servizi. */
   async chiusi(mesi: Iterable<string>, session?: ClientSession | null): Promise<Set<string>> {
@@ -166,6 +182,7 @@ export class PeriodiService {
         { collezione: 'periodi', documentoId: mese, operazione: 'chiusura', prima: { stato: 'aperto' }, dopo: { stato: 'chiuso', righeChiuse: conteggi.approvata, nonApprovate, forzata: nonApprovate > 0 }, motivazione },
         session,
       );
+      for (const a of this.ascoltatori) await a.chiusura(mese, session, utente.id);
       esito = { righeChiuse: conteggi.approvata, nonApprovate };
     });
     return { mese, nome: nomeMese(mese), ...esito };
@@ -194,6 +211,7 @@ export class PeriodiService {
         { collezione: 'periodi', documentoId: mese, operazione: 'riapertura', prima: { stato: 'chiuso' }, dopo: { stato: 'aperto', giornate: r.modifiedCount }, motivazione },
         session,
       );
+      for (const a of this.ascoltatori) await a.riapertura(mese, session, utente.id);
     });
     return { mese, nome: nomeMese(mese), righeRiaperte };
   }

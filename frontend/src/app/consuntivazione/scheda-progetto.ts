@@ -7,6 +7,8 @@ import { ConsuntivazioneApiService } from './consuntivazione-api.service';
 import { AndamentoEvmComponent } from './andamento-evm';
 import { EvmProgettoComponent } from './evm-progetto';
 import { PulsanteScarica } from './pulsante-scarica';
+import { RiepilogoFatturazione } from '../fatturazione/riepilogo-fatturazione';
+import { SessioneService } from '../core/sessione.service';
 import type { SchedaProgetto as Scheda, TotaliReport, VistaReport } from './modelli';
 import { oggi, totaleOre } from './ore';
 import { avvisoValorizzare, calcolato, euro, gg, nomeMese, quota } from './report-testi';
@@ -17,12 +19,13 @@ import { avvisoValorizzare, calcolato, euro, gg, nomeMese, quota } from './repor
  */
 @Component({
   selector: 'app-scheda-progetto',
-  imports: [FormsModule, RouterLink, EvmProgettoComponent, AndamentoEvmComponent, PulsanteScarica],
+  imports: [FormsModule, RouterLink, EvmProgettoComponent, AndamentoEvmComponent, PulsanteScarica, RiepilogoFatturazione],
   templateUrl: './scheda-progetto.html',
   styleUrl: './scheda-progetto.scss',
 })
 export class SchedaProgetto {
   private readonly api = inject(ConsuntivazioneApiService);
+  protected readonly sessione = inject(SessioneService);
   readonly id = input.required<string>();
 
   protected readonly etichettaStato = etichettaStato;

@@ -212,3 +212,74 @@ export const NOMI_CONDIZIONE: Record<CondizioneRata, string> = {
   milestone: 'Milestone raggiunta',
   sal: 'SAL approvato',
 };
+
+// ---- Ricavo maturato (G4) ----
+
+export type Raggruppa = 'progetto' | 'cliente' | 'centroCosto';
+
+export interface AccordoMaturato {
+  accordoId: string;
+  nome: string;
+  modalita: Modalita;
+  avanzamento: number | null;
+  giornate: number | null;
+  maturatoCentesimi: number | null;
+  fatturatoCentesimi: number | null;
+  daEmettereCentesimi: number | null;
+  anticipatoCentesimi: number | null;
+  pacchetto: { consumate: number; acquistate: number; residue: number; oltre: number; consumoPercento: number } | null;
+  dettaglio: { ruoloId: string | null; ruolo: string | null; giornate: number; centesimiGiorno: number | null; importoCentesimi: number | null }[] | null;
+  avvisi: string[];
+}
+
+export interface ImportiMaturato {
+  giornate: number | null;
+  maturatoCentesimi: number | null;
+  fatturatoCentesimi: number | null;
+  daEmettereCentesimi: number | null;
+  anticipatoCentesimi: number | null;
+}
+
+export interface RigaMaturato extends ImportiMaturato {
+  chiave: string;
+  codice: string | null;
+  nome: string;
+  progettoId: string | null;
+  accordi: AccordoMaturato[] | null;
+  progetti: number;
+  avvisi: string[];
+}
+
+export interface ElencoMaturato {
+  mese: string;
+  nome: string;
+  al: string;
+  chiuso: boolean;
+  salvato: boolean;
+  calcolatoIl: string;
+  raggruppa: Raggruppa;
+  vedeEuro: boolean;
+  righe: RigaMaturato[];
+  totali: ImportiMaturato;
+}
+
+export interface MaturatoProgetto {
+  mese: string;
+  nome?: string;
+  al?: string;
+  chiuso?: boolean;
+  salvato?: boolean;
+  piano: { stato: 'bozza' | 'confermato' } | null;
+  vedeEuro?: boolean;
+  accordi?: AccordoMaturato[];
+  totali?: ImportiMaturato;
+  rate?: { valoreCentesimi: number; previsteCentesimi: number; daFatturareCentesimi: number; fatturateCentesimi: number } | null;
+  consuntivo?: boolean;
+}
+
+/** Il mese corrente come AAAA-MM. */
+export const meseCorrente = () => new Date().toISOString().slice(0, 7);
+
+/** Giornate con al più due decimali ("18,5"). */
+export const giornateTesto = (g: number | null) => (g === null ? '—' : g.toLocaleString('it-IT', { maximumFractionDigits: 2 }));
+
