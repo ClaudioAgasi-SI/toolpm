@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { DatiMilestone, ElencoMaturato, ElencoMilestone, ElencoRate, MaturatoProgetto, Milestone, RigaRata, VistaPiano, VocePiano } from './modelli';
+import type { DatiMilestone, ElencoMaturato, RigaSal, Sal, ElencoMilestone, ElencoRate, MaturatoProgetto, Milestone, RigaRata, VistaPiano, VocePiano } from './modelli';
 
 /** Chiamate a /api/fatturazione (fase 6). */
 @Injectable({ providedIn: 'root' })
@@ -73,5 +73,35 @@ export class FatturazioneApiService {
   }
   maturatoProgetto(id: string, mese?: string) {
     return this.http.get<MaturatoProgetto>(`${this.base}/progetti/${id}/maturato`, { params: mese ? { mese } : {} });
+  }
+
+  // ---- SAL per il cliente (G5) ----
+
+  sal(stato?: string) {
+    return this.http.get<{ righe: RigaSal[] }>(`${this.base}/sal`, { params: stato ? { stato } : {} });
+  }
+  salDelProgetto(progettoId: string) {
+    return this.http.get<{ progetto: { _id: string; codice: string; titolo: string }; righe: RigaSal[]; permessi: { crea: boolean } }>(`${this.base}/progetti/${progettoId}/sal`);
+  }
+  creaSal(progettoId: string) {
+    return this.http.post<Sal>(`${this.base}/progetti/${progettoId}/sal`, {});
+  }
+  dettaglioSal(id: string) {
+    return this.http.get<Sal>(`${this.base}/sal/${id}`);
+  }
+  salvaSal(id: string, corpo: object) {
+    return this.http.put<Sal>(`${this.base}/sal/${id}`, corpo);
+  }
+  eliminaSal(id: string) {
+    return this.http.delete<{ eliminato: boolean }>(`${this.base}/sal/${id}`);
+  }
+  inviaSal(id: string, versione: number, data: string) {
+    return this.http.post<Sal>(`${this.base}/sal/${id}/invio`, { versione, data });
+  }
+  esitoSal(id: string, dati: { versione: number; esito: 'approvato' | 'contestato'; data: string; riferimento?: string | null; motivo?: string | null }) {
+    return this.http.post<Sal>(`${this.base}/sal/${id}/esito`, dati);
+  }
+  nuovoSal(id: string) {
+    return this.http.post<Sal>(`${this.base}/sal/${id}/nuovo`, {});
   }
 }

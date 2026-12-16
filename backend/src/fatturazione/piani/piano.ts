@@ -18,7 +18,8 @@ export type StatoRata = (typeof STATI_RATA)[number];
 export const CONDIZIONI_RATA = ['data', 'viaLibera', 'consuntivo', 'canone', 'milestone', 'sal'] as const;
 export type CondizioneRata = (typeof CONDIZIONI_RATA)[number];
 /** Condizioni che si scelgono a mano su una rata a corpo o di un pacchetto (il SAL arriva con G5). */
-export const CONDIZIONI_MANUALI = ['data', 'viaLibera', 'milestone'] as const;
+/** Condizioni delle rate scritte a mano; "sal": al SAL per il cliente approvato che le sceglie (G5). */
+export const CONDIZIONI_MANUALI = ['data', 'viaLibera', 'milestone', 'sal'] as const;
 /** Modalità con rate scritte a mano. */
 export const CON_RATE_MANUALI: readonly Modalita[] = ['corpo', 'pacchetto'];
 

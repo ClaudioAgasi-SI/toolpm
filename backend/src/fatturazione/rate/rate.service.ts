@@ -50,7 +50,7 @@ const NOMI_CONDIZIONE: Record<CondizioneRata, string> = {
   consuntivo: 'Chiusura del mese',
   canone: 'Periodo del canone',
   milestone: 'Milestone raggiunta',
-  sal: 'SAL accettato',
+  sal: 'SAL approvato',
 };
 
 /**

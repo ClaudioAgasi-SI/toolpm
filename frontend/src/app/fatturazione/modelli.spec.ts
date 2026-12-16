@@ -1,4 +1,4 @@
-import { dataBreve, dataCampo, giornateTesto, meseCorrente, problemaFatturaMultipla, type StatoRata, testoScostamento } from './modelli';
+import { corpoSal, dataBreve, dataCampo, giornateTesto, meseCorrente, problemaFatturaMultipla, type Sal, type StatoRata, testoScostamento } from './modelli';
 
 describe('modelli della fatturazione', () => {
   it('date delle milestone senza fuso orario', () => {
@@ -33,5 +33,19 @@ describe('ricavo maturato (G4)', () => {
     expect(giornateTesto(0.2083)).toBe('0,21');
     expect(giornateTesto(null)).toBe('—');
     expect(meseCorrente()).toMatch(/^\d{4}-\d{2}$/);
+  });
+});
+
+describe('SAL per il cliente (G5)', () => {
+  it('corpo del salvataggio', () => {
+    const s = {
+      versione: 3,
+      data: '2027-02-15T00:00:00.000Z',
+      avanzamento: [{ attivitaId: 'a', codice: 'S1', descrizione: 'x', percentuale: '35' as unknown as number, percentualeAttuale: 30 }],
+      percentualeComplessiva: '' as unknown as number,
+      mostraImporti: true,
+      note: '  ',
+    } as unknown as Sal;
+    expect(corpoSal(s, ['r1'])).toEqual({ versione: 3, data: '2027-02-15', avanzamento: [{ attivitaId: 'a', percentuale: 35 }], percentualeComplessiva: null, mostraImporti: true, note: null, rate: ['r1'] });
   });
 });

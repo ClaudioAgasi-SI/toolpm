@@ -52,7 +52,9 @@ describe('piano di fatturazione (fase 6, G2)', () => {
       expect(piano({ modalita: 'corpo', nome: 'X', valoreCentesimi: 100, rate: [{ percentuale: 50, importoCentesimi: 50, dataPrevista: '2027-01-01' }] })).toThrow(/non entrambi/);
       expect(piano({ modalita: 'corpo', nome: 'X', valoreCentesimi: 100, rate: [{ percentuale: 50 }] })).toThrow(/dataPrevista/);
       expect(piano({ modalita: 'corpo', nome: 'X', valoreCentesimi: 100, rate: [{ percentuale: 50, condizione: 'milestone' }] })).toThrow(/milestoneId/);
-      expect(piano({ modalita: 'corpo', nome: 'X', valoreCentesimi: 100, rate: [{ percentuale: 50, condizione: 'sal' }] })).toThrow(/condizione/);
+      // Le condizioni automatiche non si scrivono a mano; "sal" sì, dal G5 (al SAL approvato che sceglie la rata).
+      expect(piano({ modalita: 'corpo', nome: 'X', valoreCentesimi: 100, rate: [{ percentuale: 50, condizione: 'canone' }] })).toThrow(/condizione/);
+      expect(piano({ modalita: 'corpo', nome: 'X', valoreCentesimi: 100, rate: [{ percentuale: 50, condizione: 'sal' }] })).not.toThrow();
       expect(piano({ modalita: 'pacchetto', nome: 'X', valoreCentesimi: 100 })).toThrow(/giornateAcquistate/);
       expect(piano({ modalita: 'pacchetto', nome: 'X', valoreCentesimi: 100, giornateAcquistate: 10.3 })).toThrow(/mezze giornate/);
       expect(piano({ modalita: 'canone', nome: 'X', canone: { importoCentesimi: 100, periodicita: 'mensile' } })).toThrow(/dal/);

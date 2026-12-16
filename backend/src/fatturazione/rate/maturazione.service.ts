@@ -53,6 +53,13 @@ export class MaturazioneService {
     return this.rendiPronte(mature, session);
   }
 
+  /** Rate legate a un SAL appena approvato dal cliente (dei piani confermati; G5). */
+  async perSal(salId: Id, session: ClientSession): Promise<number> {
+    const piani = await this.pianiConfermati(undefined, session);
+    const mature = await this.rate.find({ pianoId: { $in: piani }, stato: 'prevista', condizione: 'sal', salId }, { condizione: 1 }).session(session).lean().exec();
+    return this.rendiPronte(mature, session);
+  }
+
   /** Alla conferma (o correzione) di un piano: maturano le rate arrivate alla data e quelle di milestone già raggiunte. */
   async maturaPiano(pianoId: Id, oggi: Date, session: ClientSession): Promise<number> {
     if (!(await this.pianiConfermati(pianoId, session)).length) return 0;
@@ -64,6 +71,22 @@ export class MaturazioneService {
       );
       n += await this.rendiPronte(
         legate.filter((r) => raggiunte.has(String(r.milestoneId))),
+        session,
+      );
+    }
+    // Rate legate a un SAL già approvato (G5).
+    const aSal = await this.rate.find({ pianoId, stato: 'prevista', condizione: 'sal', salId: { $ne: null } }, { condizione: 1, salId: 1 }).session(session).lean().exec();
+    if (aSal.length) {
+      const approvati = new Set(
+        (
+          await this.rate.db
+            .collection('sal')
+            .find({ _id: { $in: aSal.map((r) => r.salId as Id) }, stato: 'approvato' }, { projection: { _id: 1 }, session })
+            .toArray()
+        ).map((x) => String(x._id)),
+      );
+      n += await this.rendiPronte(
+        aSal.filter((r) => approvati.has(String(r.salId))),
         session,
       );
     }

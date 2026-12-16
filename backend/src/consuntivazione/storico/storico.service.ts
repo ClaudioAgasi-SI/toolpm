@@ -156,6 +156,7 @@ export class StoricoService {
     await this.etichetteOfferte(voci, mappa);
     await this.etichetteMilestone(voci, mappa);
     await this.etichettePiani(voci, mappa);
+    await this.etichetteSal(voci, mappa);
     return mappa;
   }
 
@@ -211,6 +212,22 @@ export class StoricoService {
       .toArray();
     const codici = new Map(progetti.map((p) => [String(p._id), p.codice]));
     for (const m of elenco) mappa.set(`milestone_progetto|${String(m._id)}`, `${codici.get(String(m.progettoId)) ?? '?'} · M${m.numero} ${m.nome}`);
+  }
+
+  /** SAL per il cliente (fase 6, G5): "CODICE · SAL n. 2". */
+  private async etichetteSal(voci: Voce[], mappa: Map<string, string>) {
+    const ids = [...new Set(voci.filter((v) => v.collezione === 'sal').map((v) => v.documentoId))]
+      .filter((x) => mongoose.isValidObjectId(x))
+      .map((x) => new mongoose.Types.ObjectId(x));
+    if (!ids.length) return;
+    const db = this.voci.db;
+    const elenco = await db.collection<{ _id: Id; progettoId: Id; numero: number }>('sal').find({ _id: { $in: ids } }, { projection: { progettoId: 1, numero: 1 } }).toArray();
+    const progetti = await db
+      .collection<{ _id: Id; codice: string }>('progetti')
+      .find({ _id: { $in: elenco.map((m) => m.progettoId) } }, { projection: { codice: 1 } })
+      .toArray();
+    const codici = new Map(progetti.map((p) => [String(p._id), p.codice]));
+    for (const m of elenco) mappa.set(`sal|${String(m._id)}`, `${codici.get(String(m.progettoId)) ?? '?'} · SAL n. ${m.numero}`);
   }
 
   /** Offerte e loro revisioni (fase 5, F6): "OFF-2026-0001" e "OFF-2026-0001 rev 2". */

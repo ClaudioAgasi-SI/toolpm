@@ -373,7 +373,8 @@ export class PianiService {
           if (esistente) {
             if (esistente.stato !== 'prevista') throw new ConflictException(`La rata ${esistente.numero} di "${a.nome}" è ${esistente.stato}: non si modifica più`);
             tenute.add(esistente.numero);
-            await this.rate.updateOne({ _id: esistente._id, stato: 'prevista' }, { $set: campi, $inc: { versione: 1 } }, { session }).exec();
+            // Il legame con un SAL resta finché la rata aspetta un SAL (G5).
+            await this.rate.updateOne({ _id: esistente._id, stato: 'prevista' }, { $set: { ...campi, ...(r.condizione !== 'sal' ? { salId: null } : {}) }, $inc: { versione: 1 } }, { session }).exec();
           } else {
             await this.rate.create([{ ...base(a), ...campi, numero: prossimo++, periodo: null, salId: null }], { session });
           }

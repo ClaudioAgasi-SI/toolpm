@@ -37,6 +37,10 @@ export const NOMI_OPERAZIONE: Record<string, string> = {
   'stato: fatturata': 'Rata fatturata',
   storno: 'Fattura stornata',
   eliminazione: 'Eliminazione',
+  // SAL per il cliente (fase 6, G5)
+  'stato: inviato': 'SAL inviato al cliente',
+  'stato: approvato': 'SAL approvato dal cliente',
+  'stato: contestato': 'SAL contestato dal cliente',
 };
 
 /** Nomi delle collection dello storico. */
@@ -54,6 +58,7 @@ export const NOMI_COLLEZIONE: Record<string, string> = {
   milestone_progetto: 'Milestone di progetto',
   piani_fatturazione: 'Piano di fatturazione',
   rate_fatturazione: 'Rata di fatturazione',
+  sal: 'SAL per il cliente',
 };
 
 /** Stati delle offerte che non hanno un nome tra quelli delle righe di consuntivo. */

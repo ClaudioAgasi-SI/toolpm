@@ -8,6 +8,8 @@
  * G4: ricavo maturato (a corpo dallo storico degli avanzamenti, a consuntivo con tariffe dell'accordo e del listino,
  *     pacchetto con il consumo), rata del consuntivo e SAL interno alla chiusura del mese, riapertura, raggruppamenti,
  *     riepilogo del progetto, rendiconto, file.
+ * G5: SAL per il cliente (proposta, bozza, invio con le milestone fotografate, contestazione e nuovo SAL,
+ *     approvazione che sblocca solo le rate scelte, Word senza costi, elenco, storico).
  * G3: ciclo delle rate (lavoro notturno per data e canoni, via libera, milestone raggiunta, fattura singola e su
  *     più rate, storno, rate tolte da fatturare), elenco "Da fatturare" con filtri e file, storico.
  *
@@ -22,6 +24,7 @@ import { Test } from '@nestjs/testing';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { cifraPassword } from '../src/auth/password.js';
+import JSZip from 'jszip';
 import { MaturazioneJob } from '../src/fatturazione/rate/maturazione.job.js';
 
 const URI_BASE = process.env.MONGODB_URI_TEST;
@@ -792,6 +795,208 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
       expect((await get('tito', `/progetti/${port}/rendiconto?mese=2026-10`)).status).toBe(404);
       expect((await get('paola', `/progetti/${port}/rendiconto?mese=2026-10`)).status).toBe(404);
       expect((await get('paola', `/progetti/${cons}/rendiconto`)).status).toBe(400);
+    });
+  });
+  describe('G5 — SAL per il cliente', () => {
+    let prog: string;
+    let r1: string;
+    let r2: string;
+    const att: Record<string, mongoose.Types.ObjectId> = {};
+    const req = (chi: string, metodo: 'get' | 'post' | 'put' | 'delete', u: string, body?: object) => {
+      const r = api()[metodo](`/api/fatturazione${u}`).set('Cookie', cookie[chi]);
+      return body ? r.send(body) : r;
+    };
+    type Sal = {
+      _id: string;
+      numero: number;
+      stato: string;
+      versione: number;
+      data: string;
+      percentualeComplessiva: number;
+      avanzamento: { attivitaId: string; codice: string; percentuale: number }[];
+      milestone: { numero: number; statoAlSal: string; inRitardo: boolean }[];
+      importi: { maturatoCentesimi: number; fatturatoCentesimi: number } | null;
+      rate: { _id: string; numero: number; scelta: boolean }[] | null;
+      permessi: Record<string, boolean>;
+      sostituisce: { numero: number } | null;
+    };
+    const rata = async (id: string) => (await db.collection('rate_fatturazione').findOne({ _id: new mongoose.Types.ObjectId(id) }))!;
+    const oggi = new Date().toISOString().slice(0, 10);
+
+    beforeAll(async () => {
+      const portDoc = (await db.collection('progetti').findOne({ codice: 'PORT' }))!;
+      const id = (await db.collection('progetti').insertOne({ ...portDoc, _id: undefined, codice: 'SALX', titolo: 'Gestionale magazzino', percentualeCompletamento: 25, approvatori: [{ risorsaId: risorsa.paola, profilo: 'PM' }] })).insertedId;
+      prog = String(id);
+      for (const [codice, perc, stato] of [['S1', 30, 'attiva'], ['S2', 0, 'attiva'], ['S0', 100, 'chiusa']] as const) {
+        att[codice] = (await db.collection('attivita').insertOne({ progettoId: id, codice, descrizione: `Attività ${codice}`, stato, stimaGiorni: 10, percentualeCompletamento: perc, risorseAssegnateIds: [] })).insertedId;
+      }
+      const m = (numero: number, nome: string, prevista: string, stato: string, effettiva: string | null) => ({
+        progettoId: id,
+        numero,
+        nome,
+        descrizione: null,
+        attivitaIds: [],
+        dataPrevista: new Date(`${prevista}T00:00:00Z`),
+        dataEffettiva: effettiva ? new Date(`${effettiva}T00:00:00Z`) : null,
+        stato,
+        annullamento: null,
+        versione: 1,
+      });
+      await db.collection('milestone_progetto').insertMany([
+        m(1, 'Analisi', '2026-11-10', 'raggiunta', '2026-11-12'),
+        m(2, 'Primo rilascio', '2026-12-01', 'pianificata', null),
+        m(3, 'Collaudo', '2027-03-01', 'pianificata', null),
+        m(4, 'Formazione', '2027-01-15', 'annullata', null),
+      ]);
+      const piano = await api()
+        .put(`/api/fatturazione/progetti/${prog}/piano`)
+        .set('Cookie', cookie.paola)
+        .send({
+          versione: 0,
+          accordi: [
+            {
+              modalita: 'corpo',
+              nome: 'Sviluppo',
+              valoreCentesimi: 1000000,
+              rate: [
+                { numero: null, descrizione: 'Primo SAL', percentuale: 40, importoCentesimi: null, dataPrevista: null, condizione: 'sal', milestoneId: null },
+                { numero: null, descrizione: 'Secondo SAL', percentuale: 60, importoCentesimi: null, dataPrevista: '2027-04-30', condizione: 'sal', milestoneId: null },
+              ],
+            },
+          ],
+        });
+      expect(piano.status).toBe(200);
+      expect((await api().post(`/api/fatturazione/progetti/${prog}/piano/conferma`).set('Cookie', cookie.paola).send({ versione: piano.body.piano.versione })).status).toBe(200);
+      const rate = await db.collection('rate_fatturazione').find({ progettoId: id }).sort({ numero: 1 }).toArray();
+      [r1, r2] = rate.map((r) => String(r._id));
+      expect(rate.map((r) => [r.condizione, r.stato, r.salId])).toEqual([
+        ['sal', 'prevista', null],
+        ['sal', 'prevista', null],
+      ]);
+    });
+
+    it('il PM prepara la bozza proposta dalle percentuali; un solo SAL aperto', async () => {
+      expect((await req('carlo', 'post', `/progetti/${prog}/sal`, {})).status).toBe(403);
+      expect((await req('tito', 'post', `/progetti/${prog}/sal`, {})).status).toBe(404);
+      const r = await req('paola', 'post', `/progetti/${prog}/sal`, { data: '2026-12-10' });
+      expect(r.status).toBe(201);
+      const s = r.body as Sal;
+      expect(s).toMatchObject({ numero: 1, stato: 'bozza', data: '2026-12-10T00:00:00.000Z', percentualeComplessiva: 25, importi: null, sostituisce: null });
+      expect(s.avanzamento.map((a) => [a.codice, a.percentuale])).toEqual([
+        ['S1', 30],
+        ['S2', 0],
+      ]);
+      expect(s.milestone.map((m) => [m.numero, m.statoAlSal, m.inRitardo])).toEqual([
+        [1, 'raggiunta', false],
+        [2, 'prossima', true],
+        [3, 'prossima', false],
+      ]);
+      expect(s.rate!.map((x) => [x.numero, x.scelta])).toEqual([
+        [1, false],
+        [2, false],
+      ]);
+      expect(s.permessi).toMatchObject({ modifica: true, invio: true, esito: false, elimina: true });
+      expect((await req('paola', 'post', `/progetti/${prog}/sal`, {})).status).toBe(409);
+      expect((await req('paola', 'get', `/progetti/${prog}/sal`)).body.permessi).toEqual({ crea: false });
+      expect((await req('carlo', 'get', `/sal/${s._id}`)).body.permessi).toMatchObject({ modifica: false, vedeEuro: true });
+    });
+
+    it('bozza: avanzamento correggibile, importi facoltativi, rate da sbloccare', async () => {
+      const s = (await req('paola', 'get', `/progetti/${prog}/sal`)).body.righe[0] as { _id: string };
+      const v = (await req('paola', 'get', `/sal/${s._id}`)).body as Sal;
+      const corpoSal = (x: object = {}) => ({
+        versione: v.versione,
+        data: '2026-12-10',
+        avanzamento: [
+          { attivitaId: String(att.S1), percentuale: 35 },
+          { attivitaId: String(att.S2), percentuale: 10 },
+        ],
+        percentualeComplessiva: 30,
+        mostraImporti: true,
+        note: 'Primo rilascio in test',
+        rate: [r1],
+        ...x,
+      });
+      expect((await req('paola', 'put', `/sal/${s._id}`, corpoSal({ versione: v.versione + 1 }))).status).toBe(409);
+      expect((await req('paola', 'put', `/sal/${s._id}`, corpoSal({ avanzamento: [{ attivitaId: String(new mongoose.Types.ObjectId()), percentuale: 1 }] }))).status).toBe(400);
+      const altra = (await db.collection('rate_fatturazione').findOne({ progettoId: { $ne: new mongoose.Types.ObjectId(prog) } }))!;
+      expect((await req('paola', 'put', `/sal/${s._id}`, corpoSal({ rate: [String(altra._id)] }))).status).toBe(400);
+      expect((await req('carlo', 'put', `/sal/${s._id}`, corpoSal())).status).toBe(403);
+      const r = await req('paola', 'put', `/sal/${s._id}`, corpoSal());
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ percentualeComplessiva: 30, mostraImporti: true, importi: { maturatoCentesimi: 250000, fatturatoCentesimi: 0 } });
+      expect(r.body.rate.map((x: { numero: number; scelta: boolean }) => [x.numero, x.scelta])).toEqual([
+        [1, true],
+        [2, false],
+      ]);
+      expect(String((await rata(r1)).salId)).toBe(s._id);
+      // Word della bozza: niente costi; gli importi perché scelti.
+      const w = await req('paola', 'get', `/sal/${s._id}/esporta?formato=docx`).buffer(true).parse((res, cb) => {
+        const parti: Buffer[] = [];
+        res.on('data', (c: Buffer) => parti.push(c));
+        res.on('end', () => cb(null, Buffer.concat(parti)));
+      });
+      expect(w.status).toBe(200);
+      expect(w.headers['content-disposition']).toContain('SAL-SALX-1.docx');
+      const xml = await (await JSZip.loadAsync(w.body as Buffer)).file('word/document.xml')!.async('string');
+      for (const t of ['Stato avanzamento lavori n. 1', 'Progetto: SALX', 'Analisi', 'Primo rilascio', 'In ritardo', '35%', 'Valore maturato alla data del SAL: 2.500,00 €', 'Primo rilascio in test']) expect(xml).toContain(t);
+      expect(xml).not.toMatch(/cost|margin/i);
+    });
+
+    it('invio, contestazione con il motivo e nuovo SAL che lo sostituisce', async () => {
+      const id = (await req('paola', 'get', `/progetti/${prog}/sal`)).body.righe[0]._id as string;
+      let v = (await req('paola', 'get', `/sal/${id}`)).body as Sal;
+      const domani = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      expect((await req('paola', 'post', `/sal/${id}/invio`, { versione: v.versione, data: domani })).status).toBe(400);
+      const inv = await req('paola', 'post', `/sal/${id}/invio`, { versione: v.versione });
+      expect(inv.status).toBe(200);
+      expect(inv.body).toMatchObject({ stato: 'inviato', permessi: { modifica: false, esito: true }, importi: { maturatoCentesimi: 250000 } });
+      // Dall'invio milestone e importi sono fotografati: un cambio dopo non li tocca.
+      await db.collection('milestone_progetto').updateOne({ progettoId: new mongoose.Types.ObjectId(prog), numero: 2 }, { $set: { stato: 'raggiunta', dataEffettiva: new Date('2026-12-05T00:00:00Z') } });
+      v = (await req('paola', 'get', `/sal/${id}`)).body;
+      expect(v.milestone.find((m) => m.numero === 2)).toMatchObject({ statoAlSal: 'prossima', inRitardo: true });
+      expect((await req('paola', 'put', `/sal/${id}`, { versione: v.versione, data: '2026-12-10', avanzamento: [] })).status).toBe(409);
+      expect((await req('paola', 'post', `/sal/${id}/esito`, { versione: v.versione, esito: 'contestato' })).status).toBe(400);
+      const c = await req('paola', 'post', `/sal/${id}/esito`, { versione: v.versione, esito: 'contestato', data: oggi, motivo: 'Manca il secondo modulo' });
+      expect(c.status).toBe(200);
+      expect(c.body).toMatchObject({ stato: 'contestato', esito: { motivo: 'Manca il secondo modulo' }, permessi: { nuovo: true } });
+      expect((await rata(r1)).salId).toBeNull();
+      const n = await req('paola', 'post', `/sal/${id}/nuovo`);
+      expect(n.status).toBe(201);
+      expect(n.body).toMatchObject({ numero: 2, stato: 'bozza', percentualeComplessiva: 30, mostraImporti: true, sostituisce: { numero: 1 } });
+      expect(n.body.milestone.find((m: { numero: number }) => m.numero === 2)).toMatchObject({ statoAlSal: 'raggiunta' });
+      expect(n.body.rate.filter((x: { scelta: boolean }) => x.scelta).map((x: { numero: number }) => x.numero)).toEqual([1]);
+      expect((await req('paola', 'post', `/sal/${id}/nuovo`)).status).toBe(409);
+      expect((await req('paola', 'get', `/sal/${id}`)).body.sostituitoDa).toMatchObject({ numero: 2 });
+    });
+
+    it('approvazione: diventa da fatturare solo la rata scelta', async () => {
+      const id = (await req('paola', 'get', `/progetti/${prog}/sal`)).body.righe[0]._id as string;
+      let v = (await req('paola', 'get', `/sal/${id}`)).body as Sal;
+      v = (await req('paola', 'post', `/sal/${id}/invio`, { versione: v.versione })).body;
+      const a = await req('paola', 'post', `/sal/${id}/esito`, { versione: v.versione, esito: 'approvato', riferimento: 'Mail del referente' });
+      expect(a.status).toBe(200);
+      expect(a.body).toMatchObject({ stato: 'approvato', esito: { riferimento: 'Mail del referente', motivo: null } });
+      expect(await rata(r1)).toMatchObject({ stato: 'daFatturare', pronta: { perche: 'sal' } });
+      expect(await rata(r2)).toMatchObject({ stato: 'prevista', salId: null });
+      expect((await req('paola', 'get', `/progetti/${prog}/sal`)).body.permessi).toEqual({ crea: true });
+    });
+
+    it('bozza tolta, elenco e storico', async () => {
+      const b = await req('paola', 'post', `/progetti/${prog}/sal`, {});
+      expect(b.body.numero).toBe(3);
+      expect((await req('carlo', 'delete', `/sal/${b.body._id}`)).status).toBe(403);
+      expect((await req('paola', 'delete', `/sal/${b.body._id}`)).status).toBe(200);
+      const e = await req('carlo', 'get', '/sal');
+      expect(e.body.righe.filter((x: { progetto: { codice: string } }) => x.progetto.codice === 'SALX').map((x: { numero: number; stato: string }) => [x.numero, x.stato])).toEqual([
+        [2, 'approvato'],
+        [1, 'contestato'],
+      ]);
+      expect((await req('carlo', 'get', '/sal?stato=approvato')).body.righe).toHaveLength(1);
+      expect((await req('tito', 'get', '/sal')).body.righe.map((x: { progetto: { codice: string } }) => x.progetto.codice)).not.toContain('SALX');
+      const voci = (await api().get('/api/consuntivazione/storico?collezione=sal').set('Cookie', cookie.carlo)).body.voci as { documento: string; operazione: string }[];
+      expect(voci.map((x) => x.documento)).toContain('SALX · SAL n. 1');
+      for (const op of ['creazione', 'modifica', 'stato: inviato', 'stato: contestato', 'stato: approvato', 'cancellazione']) expect(voci.map((x) => x.operazione)).toContain(op);
     });
   });
 });

@@ -283,3 +283,74 @@ export const meseCorrente = () => new Date().toISOString().slice(0, 7);
 /** Giornate con al più due decimali ("18,5"). */
 export const giornateTesto = (g: number | null) => (g === null ? '—' : g.toLocaleString('it-IT', { maximumFractionDigits: 2 }));
 
+// ---- SAL per il cliente (G5) ----
+
+export type StatoSal = 'bozza' | 'inviato' | 'approvato' | 'contestato';
+export const NOMI_STATO_SAL: Record<StatoSal, string> = { bozza: 'Bozza', inviato: 'Inviato', approvato: 'Approvato', contestato: 'Contestato' };
+
+export interface EsitoSal {
+  da: string;
+  il: string;
+  data: string;
+  riferimento: string | null;
+  motivo: string | null;
+}
+
+export interface RigaSal {
+  _id: string;
+  progetto?: { _id: string; codice: string; titolo: string };
+  numero: number;
+  data: string;
+  stato: StatoSal;
+  percentualeComplessiva: number | null;
+  inviatoIl: string | null;
+  esito: EsitoSal | null;
+  rateLegate?: number;
+}
+
+export interface MilestoneSal {
+  milestoneId: string;
+  numero: number;
+  nome: string;
+  dataPrevista: string;
+  dataEffettiva: string | null;
+  statoAlSal: 'raggiunta' | 'prossima';
+  inRitardo: boolean;
+}
+
+export interface Sal {
+  _id: string;
+  progetto: { _id: string; codice: string; titolo: string };
+  numero: number;
+  data: string;
+  stato: StatoSal;
+  percentualeComplessiva: number | null;
+  percentualeProgetto: number;
+  avanzamento: { attivitaId: string; codice: string; descrizione: string; percentuale: number; percentualeAttuale: number }[];
+  altreAttivita: { attivitaId: string; codice: string; descrizione: string; percentualeAttuale: number }[];
+  milestone: MilestoneSal[];
+  mostraImporti: boolean;
+  importi: { maturatoCentesimi: number; fatturatoCentesimi: number } | null;
+  note: string | null;
+  rate: { _id: string; accordo: string; numero: number; descrizione: string | null; importoCentesimi: number; dataPrevista: string | null; stato: StatoRata; scelta: boolean }[] | null;
+  inviatoIl: string | null;
+  esito: EsitoSal | null;
+  sostituisce: { _id: string; numero: number } | null;
+  sostituitoDa: { _id: string; numero: number } | null;
+  versione: number;
+  permessi: { modifica: boolean; invio: boolean; esito: boolean; nuovo: boolean; elimina: boolean; vedeEuro: boolean };
+}
+
+/** Il SAL come lo salva la pagina (PUT). */
+export function corpoSal(s: Sal, rateScelte: readonly string[]) {
+  return {
+    versione: s.versione,
+    data: s.data.slice(0, 10),
+    avanzamento: s.avanzamento.map((a) => ({ attivitaId: a.attivitaId, percentuale: Number(a.percentuale) })),
+    percentualeComplessiva: s.percentualeComplessiva === null || (s.percentualeComplessiva as unknown) === '' ? null : Number(s.percentualeComplessiva),
+    mostraImporti: s.mostraImporti,
+    note: s.note?.trim() || null,
+    rate: [...rateScelte],
+  };
+}
+

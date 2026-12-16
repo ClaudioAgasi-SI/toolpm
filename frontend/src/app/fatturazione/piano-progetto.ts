@@ -36,6 +36,7 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
         @if (v.permessi.vedeEuro && v.piano?.stato === 'confermato') {
           <a routerLink="/fatturazione/da-fatturare" [queryParams]="{ testo: v.progetto.codice, stato: 'tutte' }">Rate in Da fatturare →</a>
         }
+        <a routerLink="/fatturazione/sal" [queryParams]="{ progetto: v.progetto._id }">SAL per il cliente →</a>
       </p>
       <h1>
         Piano di fatturazione — {{ v.progetto.codice }} {{ v.progetto.titolo }}
@@ -286,6 +287,7 @@ import { type AccordoForm, CON_RATE_MANUALI, corpoDaForm, formDaVista, importoRa
                           <option value="data">{{ nomiCondizione.data }}</option>
                           <option value="viaLibera">{{ nomiCondizione.viaLibera }}</option>
                           <option value="milestone">Legata a una milestone</option>
+                          <option value="sal">Al SAL approvato</option>
                         </select>
                         @if (r.condizione === 'milestone') {
                           <select [attr.name]="'ms-' + i + '-' + j" [(ngModel)]="r.milestoneId" (ngModelChange)="tocca()">

@@ -16,6 +16,10 @@ aggiunge al piano un accordo a consuntivo a 400 € al giorno; carlo chiude il m
 del consuntivo da 4.800 €, poi in Ricavo maturato il SAL interno salvato (consuntivo 4.800 €, a corpo 9.000 € al 30%)
 per progetto e per cliente, e ne scarica il CSV; pina scarica dal piano il rendiconto del mese; la scheda costi di ALFA
 mostra la fatturazione; tito vede il maturato senza euro.
+G5: pina aggiunge al piano l'accordo "Estensione" con una rata "Al SAL approvato", prepara il SAL di ALFA (avanzamento,
+importi, rata da sbloccare), scarica il Word (senza costi), lo invia; il cliente lo contesta; pina prepara il nuovo SAL,
+lo invia e ne registra l'approvazione; carlo trova la rata in Da fatturare e i due SAL nell'elenco; tito vede il SAL
+senza importi.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs e poi backend/scripts/e2e-fatturazione.mjs, backend e
 frontend avviati (e2e/README.md).
@@ -24,6 +28,7 @@ Uso:  python3 e2e/fatturazione.py      (BASE=http://localhost:4201/toolpm, CHROM
 import datetime
 import os
 import re
+import zipfile
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -344,6 +349,84 @@ with sync_playwright() as pw:
     expect(p.locator('tr[data-accordo="ALFA-Evolutive"]')).to_contain_text('12')
     expect(p.locator('table.maturato')).not_to_contain_text('€')
     expect(p.locator('table.maturato th', has_text='Maturato')).to_have_count(0)
+
+    passo('G5: pina aggiunge al piano una rata "Al SAL approvato" e prepara il SAL di ALFA')
+    entra(p, 'pina')
+    p.goto(url_piano)
+    p.locator('.barra .aggiungi').get_by_role('button', name='A corpo').click()
+    estensione = p.locator('section.accordo').nth(3)
+    estensione.locator('input[name=nome-3]').fill('Estensione')
+    estensione.locator('input[name=valore-3]').fill('5000')
+    estensione.locator('input[name="perc-3-0"]').fill('100')
+    estensione.locator('input[name="descr-3-0"]').fill('Al primo SAL')
+    estensione.locator('select[name="cond-3-0"]').select_option('sal')
+    p.get_by_role('button', name='Salva').click()
+    expect(p.locator('app-riepilogo-fatturazione tr[data-accordo=Estensione]')).to_be_visible()
+    p.get_by_role('link', name='SAL per il cliente →').click()
+    expect(p.get_by_role('heading', name=re.compile('SAL per il cliente: ALFA'))).to_be_visible()
+    p.get_by_role('button', name='Prepara il SAL').click()
+    expect(p.locator('h1')).to_contain_text('SAL n. 1')
+    expect(p.locator('h1 .stato-sal')).to_have_text('Bozza')
+    p.locator('tr[data-attivita=SVI] input').fill('40')
+    p.locator('input[name=complessiva]').fill('35')
+    expect(p.locator('tr[data-milestone="2"]')).to_contain_text('Raggiunta il')
+    p.locator('input[name=mostra-importi]').check()
+    p.locator('tr[data-rata="Estensione-1"] input[type=checkbox]').check()
+    expect(p.get_by_text('Modifiche non salvate')).to_be_visible()
+    p.get_by_role('button', name='Salva', exact=True).click()
+    expect(p.locator('p.ok')).to_contain_text('SAL salvato')
+    expect(p.locator('p.importi')).to_contain_text('Maturato')
+    with p.expect_download() as scaricato:
+        p.get_by_role('button', name=re.compile('Scarica')).click()
+        p.get_by_role('menuitem', name=re.compile('Word')).click()
+    with zipfile.ZipFile(scaricato.value.path()) as z:
+        xml = z.read('word/document.xml').decode('utf-8')
+    for testo in ['Stato avanzamento lavori n. 1', 'Progetto: ALFA', 'Collaudo finale', '40%', 'Valore maturato alla data del SAL']:
+        assert testo in xml, testo
+    assert not re.search('cost|margin', xml, re.IGNORECASE)
+    p.screenshot(path=f'{SCREENSHOT}/e2e-fatturazione-sal.png', full_page=True)
+
+    passo('G5: pina invia il SAL, il cliente lo contesta, il nuovo SAL viene approvato')
+    def invia():
+        p.get_by_role('button', name='Inviato al cliente…').click()
+        p.locator('[data-pannello=invio]').get_by_role('button', name="Conferma l'invio").click()
+        expect(p.locator('h1 .stato-sal')).to_have_text('Inviato')
+    invia()
+    expect(p.locator('input[name=complessiva]')).to_have_count(0)
+    p.get_by_role('button', name='Contestato…').click()
+    p.locator('input[name=esito-motivo]').fill('Manca la descrizione del collaudo')
+    p.locator('[data-pannello=contestato]').get_by_role('button', name='Conferma').click()
+    expect(p.locator('h1 .stato-sal')).to_have_text('Contestato')
+    p.get_by_role('button', name='Prepara il nuovo SAL').click()
+    expect(p.locator('h1')).to_contain_text('SAL n. 2')
+    expect(p.get_by_text('Sostituisce il')).to_be_visible()
+    expect(p.locator('tr[data-rata="Estensione-1"] input[type=checkbox]')).to_be_checked()
+    p.locator('textarea[name=note]').fill('Aggiunta la descrizione del collaudo')
+    p.get_by_role('button', name='Salva', exact=True).click()
+    expect(p.locator('p.ok')).to_contain_text('SAL salvato')
+    invia()
+    p.get_by_role('button', name='Approvato…').click()
+    p.locator('input[name=esito-riferimento]').fill('Mail del cliente')
+    p.locator('[data-pannello=approvato]').get_by_role('button', name='Conferma').click()
+    expect(p.locator('h1 .stato-sal')).to_have_text('Approvato')
+    expect(p.locator('p.ok')).to_contain_text('le rate scelte sono da fatturare')
+
+    passo('G5: carlo trova la rata in Da fatturare e i due SAL nell\'elenco; tito vede il SAL senza importi')
+    entra(p, 'carlo')
+    p.goto(f'{BASE}/fatturazione/da-fatturare')
+    expect(p.locator('tr[data-rata="ALFA-Estensione-1"]')).to_contain_text('SAL approvato')
+    expect(p.locator('tr[data-rata="ALFA-Estensione-1"]')).to_contain_text('5.000,00 €')
+    p.goto(f'{BASE}/fatturazione')
+    p.get_by_role('link', name='SAL per il cliente').click()
+    expect(p.locator('tr[data-sal=ALFA-1]')).to_contain_text('Contestato')
+    expect(p.locator('tr[data-sal=ALFA-2]')).to_contain_text('Approvato')
+    expect(p.locator('tr[data-sal=ALFA-2]')).to_contain_text('Mail del cliente')
+    entra(p, 'tito')
+    p.goto(f'{BASE}/fatturazione/sal')
+    p.locator('tr[data-sal=ALFA-2]').get_by_role('link').click()
+    expect(p.locator('h1 .stato-sal')).to_have_text('Approvato')
+    expect(p.get_by_role('heading', name='Importi e rate')).to_have_count(0)
+    expect(p.locator('main, body').first).not_to_contain_text('€')
 
     browser.close()
     print('Prova della Fatturazione superata.')

@@ -14,7 +14,7 @@ export interface RataForm {
   percentuale: number | null;
   importoEuro: number | null;
   dataPrevista: string;
-  condizione: 'data' | 'viaLibera' | 'milestone';
+  condizione: 'data' | 'viaLibera' | 'milestone' | 'sal';
   milestoneId: string;
 }
 
@@ -75,7 +75,7 @@ function rataForm(r: Rata): RataForm {
     percentuale: r.percentuale,
     importoEuro: r.percentuale !== null ? null : daCentesimi(r.importoCentesimi),
     dataPrevista: dataCampo(r.dataPrevista),
-    condizione: r.condizione === 'milestone' || r.condizione === 'viaLibera' ? r.condizione : 'data',
+    condizione: r.condizione === 'milestone' || r.condizione === 'viaLibera' || r.condizione === 'sal' ? r.condizione : 'data',
     milestoneId: r.milestoneId ?? '',
   };
 }
