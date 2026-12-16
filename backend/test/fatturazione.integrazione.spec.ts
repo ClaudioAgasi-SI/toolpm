@@ -1055,6 +1055,26 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
       expect(p.totali.stimatoCentesimi).toBe(allocato + mediaCons * 11);
     });
 
+    it('periodi a scelta: tutto passato, tutto futuro, fino a 36 mesi', async () => {
+      const base = (await get('carlo')).body as Previsione;
+      // I 12 mesi passati da soli: solo fatturato, gli stessi della vista di base.
+      const passato = (await get('carlo', `?da=${sposta(-12)}&mesi=12`)).body as Previsione & { da: string; quanti: number };
+      expect(passato).toMatchObject({ da: sposta(-12), quanti: 12 });
+      expect(passato.mesi.every((m) => m.tipo === 'fatturato')).toBe(true);
+      expect(passato.totali).toMatchObject({ fatturatoCentesimi: base.totali.fatturatoCentesimi, previstoCentesimi: 0, stimatoCentesimi: 0 });
+      // Dal mese in corso per 36 mesi: solo previsto; i primi 12 come nella vista di base.
+      const futuro = (await get('carlo', `?da=${corrente}&mesi=36`)).body as Previsione;
+      expect(futuro.mesi).toHaveLength(36);
+      expect(futuro.mesi.every((m) => m.tipo === 'previsto')).toBe(true);
+      expect(futuro.totali.mesi.slice(0, 12).map((c) => c.importoCentesimi)).toEqual(base.totali.mesi.slice(12).map((c) => c.importoCentesimi));
+      expect(futuro.totali.fatturatoCentesimi).toBe(0);
+      expect((await get('carlo', '?mesi=37')).status).toBe(400);
+      expect((await get('carlo', '?da=2026-13')).status).toBe(400);
+      const csv = await get('carlo', `?da=${corrente}&mesi=3&formato=csv`);
+      expect(csv.text).toContain('Previsto da');
+      expect(csv.text).not.toContain('Fatturato registrato da');
+    });
+
     it('raggruppamenti, visibilità e file con gli stessi totali', async () => {
       const per = (await get('carlo')).body as Previsione;
       const cl = (await get('carlo', '?raggruppa=cliente')).body as Previsione;

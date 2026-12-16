@@ -17,6 +17,7 @@ import {
   cellaVuota,
   chiudiRiga,
   esportazionePrevisione,
+  leggiPeriodo,
   leggiRaggruppa,
   media,
   meseDellaRata,
@@ -52,8 +53,8 @@ type RisorsaP = {
 const MESI_MEDIA = 3;
 
 /**
- * Previsione di fatturazione (fase 6, blocco G6; RF-10, decisione 8, scelta T4): 12 mesi passati di fatturato
- * registrato e 12 dal mese in corso di previsto, per progetto, cliente o centro di costo. Solo i progetti di cui chi
+ * Previsione di fatturazione (fase 6, blocco G6; RF-10, decisione 8, scelta T4): in un periodo (di base 12 mesi
+ * prima di quello in corso e 12 da quello in corso) fatturato registrato dei mesi passati e previsto dagli altri, per progetto, cliente o centro di costo. Solo i progetti di cui chi
  * legge vede gli euro (il TL nessuno).
  */
 @Injectable()
@@ -70,7 +71,8 @@ export class PrevisioneService {
   async previsione(s: Soggetto, q: Record<string, unknown>) {
     const raggruppa = leggiRaggruppa(q.raggruppa);
     const corrente = meseDiData(new Date());
-    const mesi = mesiPrevisione(corrente);
+    const periodo = leggiPeriodo(q, corrente);
+    const mesi = mesiPrevisione(corrente, periodo.da, periodo.mesi);
     const visibili = (await this.accesso.progettiVisibili(s)).filter((v) => v.permessi.vedeEuro).map((v) => v.progetto);
     const perProgetto = await this.perProgetto(visibili, mesi, corrente);
     const righe = await this.raggruppa(visibili, perProgetto, raggruppa, mesi.passati.length);
@@ -78,6 +80,8 @@ export class PrevisioneService {
     const colonne = totaliColonne(righe, n);
     return {
       corrente,
+      da: periodo.da,
+      quanti: periodo.mesi,
       raggruppa,
       mesi: [...mesi.passati.map((m) => ({ mese: m, tipo: 'fatturato' as const })), ...mesi.futuri.map((m) => ({ mese: m, tipo: 'previsto' as const }))],
       righe,
@@ -95,7 +99,8 @@ export class PrevisioneService {
     const p = await this.previsione(s, q);
     const mesi = { passati: p.mesi.filter((m) => m.tipo === 'fatturato').map((m) => m.mese), futuri: p.mesi.filter((m) => m.tipo === 'previsto').map((m) => m.mese) };
     const note = [
-      `Fatturato registrato da ${nomeDelMese(mesi.passati[0])} a ${nomeDelMese(mesi.passati.at(-1)!)}; previsto da ${nomeDelMese(mesi.futuri[0])} a ${nomeDelMese(mesi.futuri.at(-1)!)}`,
+      ...(mesi.passati.length ? [`Fatturato registrato da ${nomeDelMese(mesi.passati[0])} a ${nomeDelMese(mesi.passati.at(-1)!)}`] : []),
+      ...(mesi.futuri.length ? [`Previsto da ${nomeDelMese(mesi.futuri[0])} a ${nomeDelMese(mesi.futuri.at(-1)!)}`] : []),
       `Di cui consuntivi stimati (allocazioni del Pianificatore o media degli ultimi ${MESI_MEDIA} mesi): ${(p.totali.stimatoCentesimi / 100).toLocaleString('it-IT', { minimumFractionDigits: 2 })} €`,
     ];
     return file(esportazionePrevisione(mesi, p.righe, p.raggruppa, note), formato);

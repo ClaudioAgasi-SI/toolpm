@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { PulsanteScarica } from '../consuntivazione/pulsante-scarica';
 import { messaggioErrore } from '../core/errori';
 import { FatturazioneApiService } from './fatturazione-api.service';
-import { euroIntero, meseBreve, partiBarra, type Previsione, type Raggruppa, tacche } from './modelli';
+import { euroIntero, meseBreve, meseCorrente, partiBarra, type Previsione, type Raggruppa, spostaMese, tacche } from './modelli';
 
 /** Geometria del grafico (unità del viewBox). */
 const L = 960;
@@ -15,8 +15,8 @@ const ALTO = 16;
 const BASSO = 36;
 
 /**
- * Previsione di fatturazione (fase 6, G6; RF-10): grafico a barre di 24 mesi (12 passati col fatturato registrato, il
- * mese in corso e gli 11 successivi col previsto: fatturato del mese, rate previste e consuntivi stimati impilati) e
+ * Previsione di fatturazione (fase 6, G6; RF-10): grafico a barre di un periodo a scelta (di base 24 mesi: i mesi
+ * passati col fatturato registrato, dal mese in corso il previsto: fatturato del mese, rate previste e consuntivi stimati impilati) e
  * tabella per progetto, cliente o centro di costo con gli stessi totali; Excel e CSV. Solo progetti con gli euro visibili.
  */
 @Component({
@@ -26,10 +26,23 @@ const BASSO = 36;
     <p class="naviga"><a routerLink="/fatturazione">← Fatturazione</a></p>
     <h1>Previsione</h1>
     <p class="sottotitolo">
-      Fatturato registrato nei 12 mesi passati e previsto nei prossimi 12: rate alla loro data (quelle in ritardo nel mese in corso) e
-      consuntivi stimati dalle allocazioni del Pianificatore o, senza allocazioni, dalla media degli ultimi 3 mesi.
+      Fatturato registrato nei mesi passati e previsto da quello in corso: rate alla loro data (quelle in ritardo nel mese in corso) e
+      consuntivi stimati dalle allocazioni del Pianificatore o, senza allocazioni, dalla media degli ultimi 3 mesi. Di base 12 mesi
+      indietro e 12 avanti; puoi scegliere un altro periodo, fino a 36 mesi.
     </p>
     <div class="filtri">
+      <button type="button" title="Un anno prima" (click)="sposta(-12)">←</button>
+      <label>Dal <input name="da" type="month" [(ngModel)]="da" (ngModelChange)="carica()" /></label>
+      <label>
+        Mesi
+        <select name="mesi" [(ngModel)]="quanti" (ngModelChange)="carica()">
+          @for (n of scelteMesi; track n) {
+            <option [ngValue]="n">{{ n }}</option>
+          }
+        </select>
+      </label>
+      <button type="button" title="Un anno dopo" (click)="sposta(12)">→</button>
+      <button type="button" (click)="periodoBase()">12 indietro e 12 avanti</button>
       <label>
         Per
         <select name="raggruppa" [(ngModel)]="raggruppa" (ngModelChange)="carica()">
@@ -39,15 +52,15 @@ const BASSO = 36;
         </select>
       </label>
       <span class="spazio"></span>
-      <app-pulsante-scarica base="/api/fatturazione" percorso="previsione" [filtri]="{ raggruppa: raggruppa }" />
+      <app-pulsante-scarica base="/api/fatturazione" percorso="previsione" [filtri]="filtri()" />
     </div>
     @if (errore()) {
       <p class="errore">{{ errore() }}</p>
     }
     @if (dati(); as p) {
       <div class="riepilogo">
-        <div><span>Fatturato 12 mesi</span><strong>{{ euroIntero(p.totali.fatturatoCentesimi) }}</strong></div>
-        <div><span>Previsto 12 mesi</span><strong>{{ euroIntero(p.totali.previstoCentesimi) }}</strong></div>
+        <div><span>Fatturato nel periodo</span><strong>{{ euroIntero(p.totali.fatturatoCentesimi) }}</strong></div>
+        <div><span>Previsto nel periodo</span><strong>{{ euroIntero(p.totali.previstoCentesimi) }}</strong></div>
         <div><span>di cui consuntivi stimati</span><strong>{{ euroIntero(p.totali.stimatoCentesimi) }}</strong></div>
         <div><span>Rate senza data</span><strong>{{ euroIntero(p.totali.senzaDataCentesimi) }}</strong></div>
       </div>
@@ -59,21 +72,23 @@ const BASSO = 36;
           <span><i class="campione stimato"></i>Consuntivi stimati</span>
         </div>
         <div class="area" (mouseleave)="sopra.set(null)">
-          <svg [attr.viewBox]="'0 0 ' + L + ' ' + H" role="img" aria-label="Fatturato e previsto per mese, 24 mesi">
+          <svg [attr.viewBox]="'0 0 ' + L + ' ' + H" role="img" [attr.aria-label]="'Fatturato e previsto per mese, ' + p.mesi.length + ' mesi'">
             @for (t of scala(); track t) {
               <line class="griglia" [attr.x1]="SINISTRA" [attr.x2]="L - DESTRA" [attr.y1]="y(t)" [attr.y2]="y(t)" />
               <text class="asse" [attr.x]="SINISTRA - 6" [attr.y]="y(t) + 4" text-anchor="end">{{ etichettaScala(t) }}</text>
             }
-            <line class="oggi" [attr.x1]="xOggi()" [attr.x2]="xOggi()" [attr.y1]="ALTO - 6" [attr.y2]="H - BASSO" />
-            <text class="asse" [attr.x]="xOggi() + 4" [attr.y]="ALTO + 2">previsto →</text>
-            <text class="asse" [attr.x]="xOggi() - 4" [attr.y]="ALTO + 2" text-anchor="end">← fatturato</text>
+            @if (xOggi(); as xo) {
+              <line class="oggi" [attr.x1]="xo" [attr.x2]="xo" [attr.y1]="ALTO - 6" [attr.y2]="H - BASSO" />
+              <text class="asse" [attr.x]="xo + 4" [attr.y]="ALTO + 2">previsto →</text>
+              <text class="asse" [attr.x]="xo - 4" [attr.y]="ALTO + 2" text-anchor="end">← fatturato</text>
+            }
             @for (b of barre(); track b.mese; let i = $index) {
               <g [attr.data-mese]="b.mese">
                 <rect class="bersaglio" [attr.x]="b.x - b.passo / 2" [attr.y]="ALTO" [attr.width]="b.passo" [attr.height]="H - ALTO - BASSO" (mouseenter)="sopra.set(i)" />
                 @for (s of b.segmenti; track s.classe) {
                   <path [class]="'segmento ' + s.classe" [attr.d]="s.d" />
                 }
-                @if (i % 2 === 0 || barre().length <= 12) {
+                @if (i % passoEtichette() === 0) {
                   <text class="asse" [attr.x]="b.x" [attr.y]="H - BASSO + 16" text-anchor="middle">{{ meseBreve(b.mese) }}</text>
                 }
               </g>
@@ -117,7 +132,7 @@ const BASSO = 36;
               <tr [attr.data-riga]="r.codice ?? r.nome">
                 <td class="fisso"><strong>{{ r.codice }}</strong> {{ r.nome }}</td>
                 @for (c of r.mesi; track $index) {
-                  <td class="num" [class.futuro]="$index >= 12" [class.stimato]="c.stimatoCentesimi > 0" [attr.title]="c.stimatoCentesimi ? 'di cui stimati ' + euroIntero(c.stimatoCentesimi) : null">
+                  <td class="num" [class.futuro]="p.mesi[$index].tipo === 'previsto'" [class.stimato]="c.stimatoCentesimi > 0" [attr.title]="c.stimatoCentesimi ? 'di cui stimati ' + euroIntero(c.stimatoCentesimi) : null">
                     {{ c.importoCentesimi ? euroIntero(c.importoCentesimi) : '' }}
                   </td>
                 }
@@ -126,7 +141,7 @@ const BASSO = 36;
                 <td class="num">{{ r.senzaDataCentesimi ? euroIntero(r.senzaDataCentesimi) : '' }}</td>
               </tr>
             } @empty {
-              <tr><td [attr.colspan]="28" class="tenue">Nessun progetto con un piano di fatturazione confermato di cui vedi gli importi.</td></tr>
+              <tr><td [attr.colspan]="p.mesi.length + 4" class="tenue">Nessun progetto con un piano di fatturazione confermato di cui vedi gli importi.</td></tr>
             }
           </tbody>
           @if (p.righe.length) {
@@ -134,7 +149,7 @@ const BASSO = 36;
               <tr>
                 <td class="fisso"><strong>Totale</strong></td>
                 @for (c of p.totali.mesi; track $index) {
-                  <td class="num" [class.futuro]="$index >= 12">{{ euroIntero(c.importoCentesimi) }}</td>
+                  <td class="num" [class.futuro]="p.mesi[$index].tipo === 'previsto'">{{ euroIntero(c.importoCentesimi) }}</td>
                 }
                 <td class="num"><strong>{{ euroIntero(p.totali.fatturatoCentesimi) }}</strong></td>
                 <td class="num"><strong>{{ euroIntero(p.totali.previstoCentesimi) }}</strong></td>
@@ -202,6 +217,10 @@ export class PrevisionePagina {
   protected readonly titoloGruppo: Record<Raggruppa, string> = { progetto: 'Progetto', cliente: 'Cliente', centroCosto: 'Centro di costo' };
 
   protected raggruppa: Raggruppa = 'progetto';
+  protected readonly scelteMesi = [6, 12, 18, 24, 36];
+  protected da = spostaMese(meseCorrente(), -12);
+  protected quanti = 24;
+  protected readonly filtri = signal<Record<string, string>>({ da: this.da, mesi: '24', raggruppa: 'progetto' });
   protected readonly dati = signal<Previsione | null>(null);
   protected readonly errore = signal('');
   protected readonly sopra = signal<number | null>(null);
@@ -235,20 +254,42 @@ export class PrevisionePagina {
     });
   });
 
+  /** Linea tra fatturato e previsto, solo se il periodo li ha entrambi. */
   protected readonly xOggi = computed(() => {
     const p = this.dati();
-    const n = p?.mesi.length || 24;
-    const passati = p?.mesi.filter((m) => m.tipo === 'fatturato').length ?? 12;
-    return SINISTRA + ((L - SINISTRA - DESTRA) / n) * passati;
+    if (!p) return null;
+    const passati = p.mesi.filter((m) => m.tipo === 'fatturato').length;
+    if (!passati || passati === p.mesi.length) return null;
+    return SINISTRA + ((L - SINISTRA - DESTRA) / p.mesi.length) * passati;
+  });
+
+  /** Etichette dei mesi: tutte fino a 12 mesi, una ogni due fino a 24, una ogni tre oltre. */
+  protected readonly passoEtichette = computed(() => {
+    const n = this.dati()?.mesi.length ?? 24;
+    return n <= 12 ? 1 : n <= 24 ? 2 : 3;
   });
 
   ngOnInit() {
     this.carica();
   }
 
+  protected sposta(n: number) {
+    this.da = spostaMese(this.da || meseCorrente(), n);
+    this.carica();
+  }
+
+  protected periodoBase() {
+    this.da = spostaMese(meseCorrente(), -12);
+    this.quanti = 24;
+    this.carica();
+  }
+
   protected carica() {
+    if (!this.da) return;
     this.errore.set('');
-    this.api.previsione(this.raggruppa).subscribe({ next: (p) => this.dati.set(p), error: (e) => this.errore.set(messaggioErrore(e)) });
+    this.sopra.set(null);
+    this.filtri.set({ da: this.da, mesi: String(this.quanti), raggruppa: this.raggruppa });
+    this.api.previsione(this.filtri()).subscribe({ next: (p) => this.dati.set(p), error: (e) => this.errore.set(messaggioErrore(e)) });
   }
 
   protected y(valore: number) {

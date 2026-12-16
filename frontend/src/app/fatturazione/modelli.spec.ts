@@ -1,4 +1,4 @@
-import { corpoSal, dataBreve, dataCampo, euroIntero, giornateTesto, meseCorrente, partiBarra, problemaFatturaMultipla, type Sal, type StatoRata, tacche, testoScostamento } from './modelli';
+import { corpoSal, dataBreve, dataCampo, euroIntero, giornateTesto, meseCorrente, partiBarra, problemaFatturaMultipla, type Sal, spostaMese, type StatoRata, tacche, testoScostamento } from './modelli';
 
 describe('modelli della fatturazione', () => {
   it('date delle milestone senza fuso orario', () => {
@@ -58,5 +58,12 @@ describe('previsione (G6)', () => {
     expect(euroIntero(0)).toBe('0 €');
     expect(tacche(3700000)).toEqual([0, 1000000, 2000000, 3000000, 4000000]);
     expect(tacche(0)).toEqual([0]);
+  });
+});
+
+describe('periodo della previsione (G6)', () => {
+  it('sposta il mese', () => {
+    expect(spostaMese('2026-12', -12)).toBe('2025-12');
+    expect(spostaMese('2026-12', 1)).toBe('2027-01');
   });
 });

@@ -166,7 +166,7 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 | GET, POST | `/progetti/:id/sal`, `/sal/:id/{invio,esito}` | PM del progetto, PMSenior | SAL per il cliente e il suo ciclo |
 | GET | `/sal/:id/esporta?formato=docx` | chi vede il progetto (importi solo se mostrati e visibili) | SAL in Word, senza costi né margini |
 | GET | `/maturato?mese=&raggruppa=progetto\|cliente\|centroCosto&formato=` | `vedereFatturazione` | Ricavo maturato, fatturato, da emettere, anticipato |
-| GET | `/previsione?raggruppa=&formato=` | `vedereFatturazione` | Fatturato registrato dei 12 mesi passati e previsto dei 12 dal mese in corso |
+| GET | `/previsione?da=&mesi=&raggruppa=&formato=` | `vedereFatturazione` | Fatturato registrato dei mesi passati e previsto dal mese in corso, nel periodo scelto (di base 12 mesi indietro e 12 avanti, fino a 36 mesi) |
 
 | Pagina | Percorso | Cosa mostra |
 | --- | --- | --- |
@@ -177,7 +177,7 @@ Nuovo modulo `src/fatturazione/` sotto `/api/fatturazione` e nuova sezione **Fat
 | SAL | `/fatturazione/sal/:id` | Avanzamento per attività, milestone di progetto, importi facoltativi, ciclo e Word |
 | Da fatturare | `/fatturazione/da-fatturare` | Rate pronte per la fattura, con selezione multipla per segnarle fatturate |
 | Ricavo maturato | `/fatturazione/maturato` | Tabella per progetto, cliente o centro di costo a fine mese |
-| Previsione | `/fatturazione/previsione` | Grafico a barre di 24 mesi (12 passati fatturati, 12 futuri previsti) e tabella per progetto |
+| Previsione | `/fatturazione/previsione` | Grafico a barre del periodo scelto (di base 24 mesi: 12 passati fatturati, 12 futuri previsti) e tabella per progetto, cliente o centro di costo |
 
 ## Decisioni confermate
 

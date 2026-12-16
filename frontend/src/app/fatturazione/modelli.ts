@@ -277,6 +277,11 @@ export interface MaturatoProgetto {
   consuntivo?: boolean;
 }
 
+/** AAAA-MM spostato di n mesi. */
+export function spostaMese(mese: string, n: number): string {
+  return new Date(Date.UTC(Number(mese.slice(0, 4)), Number(mese.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
 /** Il mese corrente come AAAA-MM. */
 export const meseCorrente = () => new Date().toISOString().slice(0, 7);
 
@@ -374,6 +379,9 @@ export interface RigaPrevisione {
 
 export interface Previsione {
   corrente: string;
+  /** Primo mese e numero di mesi del periodo. */
+  da: string;
+  quanti: number;
   raggruppa: Raggruppa;
   mesi: { mese: string; tipo: 'fatturato' | 'previsto' }[];
   righe: RigaPrevisione[];

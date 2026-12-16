@@ -3,13 +3,15 @@ import type { Colonna, Esportazione, Valore } from '../../consuntivazione/report
 
 /**
  * Regole pure della previsione (fase 6, blocco G6; RF-10, decisione 8).
- * 24 mesi: i 12 passati con il fatturato registrato (data della fattura), il mese in corso e gli 11 successivi con il
- * previsto (nel mese in corso anche le fatture già emesse nel mese): rate previste e da fatturare alla loro data (in ritardo → mese in corso; legate a una milestone senza data
+ * Un periodo di mesi (di base i 12 prima di quello in corso e i 12 da quello in corso; a scelta da un mese qualsiasi,
+ * fino a 36 mesi): i mesi prima di quello in corso con il fatturato registrato (data della fattura), dal mese in corso
+ * il previsto (nel mese in corso anche le fatture già emesse nel mese): rate previste e da fatturare alla loro data (in ritardo → mese in corso; legate a una milestone senza data
  * → data prevista della milestone; senza data → a parte), consuntivi dei mesi non chiusi stimati dalle allocazioni del
  * Pianificatore o, senza allocazioni, dalla media degli ultimi 3 mesi.
  */
 
 export const MESI_PREVISIONE = 12;
+export const MESI_MASSIMI = 36;
 export const RAGGRUPPAMENTI_PREVISIONE = ['progetto', 'cliente', 'centroCosto'] as const;
 export type RaggruppaPrevisione = (typeof RAGGRUPPAMENTI_PREVISIONE)[number];
 
@@ -19,12 +21,19 @@ export function spostaMese(mese: string, n: number): string {
   return d.toISOString().slice(0, 7);
 }
 
-/** I 12 mesi passati e i 12 dal mese in corso. */
-export function mesiPrevisione(corrente: string) {
-  return {
-    passati: Array.from({ length: MESI_PREVISIONE }, (_, i) => spostaMese(corrente, i - MESI_PREVISIONE)),
-    futuri: Array.from({ length: MESI_PREVISIONE }, (_, i) => spostaMese(corrente, i)),
-  };
+/** I mesi del periodo, divisi in passati (prima di quello in corso) e futuri (da quello in corso). */
+export function mesiPrevisione(corrente: string, da = spostaMese(corrente, -MESI_PREVISIONE), quanti = 2 * MESI_PREVISIONE) {
+  const tutti = Array.from({ length: quanti }, (_, i) => spostaMese(da, i));
+  return { passati: tutti.filter((m) => m < corrente), futuri: tutti.filter((m) => m >= corrente) };
+}
+
+/** Periodo dalla query: `da` (AAAA-MM, di base 12 mesi prima di quello in corso) e `mesi` (1–36, di base 24). */
+export function leggiPeriodo(q: Record<string, unknown>, corrente: string): { da: string; mesi: number } {
+  const da = q.da === undefined || q.da === '' ? spostaMese(corrente, -MESI_PREVISIONE) : String(q.da);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(da)) throw new BadRequestException('da: mese nel formato AAAA-MM');
+  const mesi = q.mesi === undefined || q.mesi === '' ? 2 * MESI_PREVISIONE : Number(q.mesi);
+  if (!Number.isInteger(mesi) || mesi < 1 || mesi > MESI_MASSIMI) throw new BadRequestException(`mesi: un numero intero da 1 a ${MESI_MASSIMI}`);
+  return { da, mesi };
 }
 
 export function leggiRaggruppa(x: unknown): RaggruppaPrevisione {
@@ -102,8 +111,8 @@ export function esportazionePrevisione(
   const colonne: Colonna[] = [
     { titolo, tipo: 'testo', larghezza: 30 },
     ...tutti.map((m, i) => ({ titolo: `${nomeMeseBreve(m)}${i < mesi.passati.length ? ' fatt.' : ' prev.'}`, tipo: 'euro' as const, larghezza: 12 })),
-    { titolo: 'Fatturato 12 mesi', tipo: 'euro', larghezza: 15 },
-    { titolo: 'Previsto 12 mesi', tipo: 'euro', larghezza: 15 },
+    { titolo: 'Fatturato', tipo: 'euro', larghezza: 15 },
+    { titolo: 'Previsto', tipo: 'euro', larghezza: 15 },
     { titolo: 'Senza data', tipo: 'euro', larghezza: 12 },
   ];
   const tot = totaliColonne(righe, tutti.length);
@@ -116,7 +125,7 @@ export function esportazionePrevisione(
   ];
   return {
     titolo: 'ToolPM — Previsione di fatturazione',
-    base: `previsione-fatturazione-${mesi.futuri[0]}`,
+    base: `previsione-fatturazione-${tutti[0]}-${tutti.at(-1)}`,
     note,
     fogli: [
       {

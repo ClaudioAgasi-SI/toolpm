@@ -107,7 +107,7 @@ export class FatturazioneApiService {
 
   // ---- Previsione (G6) ----
 
-  previsione(raggruppa: string) {
-    return this.http.get<Previsione>(`${this.base}/previsione`, { params: { raggruppa } });
+  previsione(filtri: Record<string, string>) {
+    return this.http.get<Previsione>(`${this.base}/previsione`, { params: filtri });
   }
 }
