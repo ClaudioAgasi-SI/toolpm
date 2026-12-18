@@ -1,6 +1,6 @@
 # ToolPM — Analisi della Fatturazione e SAL
 
-09/12/2026 · analisi definitiva: tutte le quindici decisioni confermate il 09/12/2026. Documento su Claude: <https://claude.ai/artifact/Da5e91h397VZkfDqEeFuD3> (questa è la copia nel repository).
+09/12/2026 · analisi definitiva: tutte le quindici decisioni confermate il 09/12/2026; realizzata con la fase 6, completata il 18/12/2026 (guida d'uso in [fatturazione.md](fatturazione.md)). Documento su Claude: <https://claude.ai/artifact/Da5e91h397VZkfDqEeFuD3> (questa è la copia nel repository).
 
 ## Scopo e perimetro
 

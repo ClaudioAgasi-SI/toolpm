@@ -12,6 +12,7 @@
  *     approvazione che sblocca solo le rate scelte, Word senza costi, elenco, storico).
  * G6: previsione di 24 mesi (fatturato registrato, rate alla loro data, senza data a parte, consuntivi stimati da
  *     allocazioni o media di 3 mesi), raggruppamenti, visibilità, file con gli stessi totali.
+ * G7: il TL non vede importi in nessuna risposta o file della fatturazione (anche con un SAL che mostra gli importi).
  * G3: ciclo delle rate (lavoro notturno per data e canoni, via libera, milestone raggiunta, fattura singola e su
  *     più rate, storno, rate tolte da fatturare), elenco "Da fatturare" con filtri e file, storico.
  *
@@ -1093,6 +1094,94 @@ describe.skipIf(!URI_BASE)('Fatturazione (fase 6) con MongoDB vero', () => {
       expect(csv.text).toContain('consuntivi stimati');
       const x = await get('carlo', '?formato=xlsx').buffer(true);
       expect(x.headers['content-type']).toMatch(/spreadsheetml/);
+    });
+  });
+  describe('G7 — il TL non vede mai importi', () => {
+    /** Valori diversi da zero in campi di importo (…Centesimi, centesimiGiorno), dovunque nella risposta. */
+    const importi = (x: unknown, via = ''): string[] => {
+      if (Array.isArray(x)) return x.flatMap((y, i) => importi(y, `${via}[${i}]`));
+      if (x && typeof x === 'object') {
+        return Object.entries(x).flatMap(([k, v]) =>
+          /centesimi/i.test(k) && typeof v === 'number' && v !== 0 ? [`${via}.${k}=${v}`] : importi(v, `${via}.${k}`),
+        );
+      }
+      return [];
+    };
+    let port: string;
+    let sal: string;
+
+    beforeAll(async () => {
+      port = String((await db.collection('progetti').findOne({ codice: 'PORT' }))!._id);
+      // paola (PM di PORT) prepara un SAL che mostra gli importi al cliente.
+      const b = await api().post(`/api/fatturazione/progetti/${port}/sal`).set('Cookie', cookie.paola).send({});
+      expect(b.status).toBe(201);
+      sal = b.body._id;
+      const att = (await db.collection('attivita').find({ progettoId: new mongoose.Types.ObjectId(port) }).toArray()).map((a) => ({ attivitaId: String(a._id), percentuale: 50 }));
+      const s = await api()
+        .put(`/api/fatturazione/sal/${sal}`)
+        .set('Cookie', cookie.paola)
+        .send({ versione: b.body.versione, data: new Date().toISOString().slice(0, 10), avanzamento: att, percentualeComplessiva: 55, mostraImporti: true, note: null, rate: [] });
+      expect(s.status).toBe(200);
+      expect(s.body.importi.maturatoCentesimi).toBeGreaterThan(0);
+    });
+
+    it('nelle risposte delle API', async () => {
+      const mese = new Date().toISOString().slice(0, 7);
+      const percorsi = [
+        '/piani',
+        `/progetti/${port}/piano`,
+        `/progetti/${port}/milestone`,
+        '/rate?stato=tutte',
+        `/maturato?mese=${mese}`,
+        '/maturato?mese=2026-10',
+        '/maturato?mese=2026-10&raggruppa=cliente',
+        `/progetti/${port}/maturato?mese=2026-10`,
+        `/progetti/${port}/maturato`,
+        '/sal',
+        `/progetti/${port}/sal`,
+        `/sal/${sal}`,
+        '/previsione',
+        '/previsione?raggruppa=cliente',
+      ];
+      for (const u of percorsi) {
+        const r = await api().get(`/api/fatturazione${u}`).set('Cookie', cookie.tito);
+        expect(r.status, u).toBe(200);
+        expect(importi(r.body), u).toEqual([]);
+        expect(JSON.stringify(r.body), u).not.toContain('€');
+      }
+      // Lo stesso SAL visto dal PM ha gli importi: la differenza è solo di chi legge.
+      expect(importi((await api().get(`/api/fatturazione/sal/${sal}`).set('Cookie', cookie.paola)).body)).not.toEqual([]);
+    });
+
+    it('nei file', async () => {
+      for (const u of ['/rate?formato=csv', '/maturato?mese=2026-10&formato=csv', '/previsione?formato=csv']) {
+        const r = await api().get(`/api/fatturazione${u}`).set('Cookie', cookie.tito);
+        expect(r.status, u).toBe(200);
+        const righe = r.text.split('\n').slice(1);
+        // Nessuna cifra diversa da zero nelle colonne in euro: le righe dati sono vuote o hanno solo testo e giornate.
+        expect(righe.filter((x) => x.startsWith('PORT') || x.startsWith('ACME')).join('\n'), u).not.toMatch(/€/);
+      }
+      expect((await api().get('/api/fatturazione/rate?formato=csv').set('Cookie', cookie.tito)).text).not.toContain('PORT');
+      expect((await api().get('/api/fatturazione/previsione?formato=csv').set('Cookie', cookie.tito)).text).not.toContain('PORT');
+      const maturato = (await api().get('/api/fatturazione/maturato?mese=2026-10&formato=csv').set('Cookie', cookie.tito)).text;
+      const riga = maturato.split('\n').find((x) => x.startsWith('PORT'))!;
+      // Progetto; accordo; modalità; avanzamento; giornate; poi le quattro colonne in euro vuote.
+      expect(riga.split(';').slice(5, 9)).toEqual(['', '', '', '']);
+      expect((await api().get(`/api/fatturazione/progetti/${port}/rendiconto?mese=2026-10`).set('Cookie', cookie.tito)).status).toBe(404);
+      const w = await api()
+        .get(`/api/fatturazione/sal/${sal}/esporta?formato=docx`)
+        .set('Cookie', cookie.tito)
+        .buffer(true)
+        .parse((res, cb) => {
+          const parti: Buffer[] = [];
+          res.on('data', (c: Buffer) => parti.push(c));
+          res.on('end', () => cb(null, Buffer.concat(parti)));
+        });
+      expect(w.status).toBe(200);
+      const xml = await (await JSZip.loadAsync(w.body as Buffer)).file('word/document.xml')!.async('string');
+      expect(xml).toContain('Stato avanzamento lavori');
+      expect(xml).not.toContain('€');
+      expect(xml).not.toContain('Valore maturato');
     });
   });
 });

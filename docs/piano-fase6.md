@@ -1,6 +1,6 @@
 # ToolPM — Piano della fase 6: Fatturazione e SAL
 
-09/12/2026 · confermato con le cinque scelte tecniche. Documento su Claude: <https://claude.ai/artifact/QqWnW3Vid5uajE8i2zbJEm> (questa è la copia nel repository).
+09/12/2026 · confermato con le cinque scelte tecniche. **Fase completata il 18/12/2026**: tutti i blocchi fatti, tutti i criteri soddisfatti. Documento su Claude: <https://claude.ai/artifact/QqWnW3Vid5uajE8i2zbJEm> (questa è la copia nel repository).
 
 Piano di lavoro per la sezione **Fatturazione e SAL**, come descritta in [analisi-fatturazione.md](analisi-fatturazione.md) con le quindici decisioni confermate il 09/12/2026. Si lavora come nelle fasi precedenti: un blocco alla volta, prova sul PC e ok prima del successivo.
 
@@ -15,7 +15,7 @@ Piano di lavoro per la sezione **Fatturazione e SAL**, come descritta in [analis
 | G4 — Consuntivo mensile e ricavo maturato | Fatto | Regole pure con test (`maturato.ts`: avanzamento alla data dallo storico, tariffa del ruolo dall'accordo o dal listino meno lo sconto, dettaglio per ruolo, maturato a corpo, consuntivo, pacchetto e canone, da emettere e anticipato, avvisi); i due esempi dell'analisi tornano al centesimo. Alla chiusura del mese (ascoltatore dei Periodi nella stessa transazione) nasce la rata del consuntivo da fatturare con il dettaglio per ruolo e si salva il SAL interno in `maturato_mensile`; alla riapertura si tolgono (409 se la rata è già fatturata). Pagina **Ricavo maturato** per progetto (con gli accordi), cliente e centro di costo con Excel e CSV; riepilogo della fatturazione nella pagina del piano e nella scheda costi; rendiconto mensile in Excel. Test: 413 backend, 39 frontend; prova nel browser estesa (nuovo `scripts/e2e-fatturazione.mjs`). Nessuna migrazione |
 | G5 — SAL per il cliente | Fatto | Regole pure con test (`sal.ts`: contenuto della bozza, invio ed esito con date mai future, milestone alla data del SAL, documento Word senza costi). SAL proposto dalle percentuali di attività e progetto, correggibile in bozza; un solo SAL aperto per progetto; invio che fotografa milestone e importi; contestazione con il motivo e nuovo SAL che lo sostituisce; approvazione che rende da fatturare solo le rate "Al SAL approvato" scelte nel SAL. Pagine **SAL per il cliente** (elenco, anche per progetto) e del singolo SAL con Word. Test: 422 backend, 40 frontend; prova nel browser estesa. Nessuna migrazione |
 | G6 — Previsione ed esportazioni | Fatto | Regole pure con test (`previsione.ts`: mesi, mese della rata, media, righe, totali e file). Previsione su un periodo a scelta (di base 24 mesi, fino a 36): fatturato registrato dei mesi passati; dal mese in corso rate previste e da fatturare alla loro data (in ritardo nel mese in corso, legate a una milestone senza data alla data della milestone, senza data a parte), consuntivi dei mesi non chiusi dalle allocazioni del Pianificatore o dalla media degli ultimi 3 mesi; nel mese in corso anche le fatture già emesse. Pagina **Previsione** con periodo (Dal, Mesi, un anno prima o dopo), grafico a barre impilate in SVG, riepilogo e tabella per progetto, cliente o centro di costo; Excel e CSV con gli stessi totali. Test: 428 backend, 41 frontend; prova nel browser estesa. Nessuna migrazione |
-| G7 — Test e documentazione | Da fare | |
+| G7 — Test e documentazione | Fatto | Test di integrazione "il TL non vede mai importi" su tutte le API di lettura e i file della fatturazione (anche con un SAL che mostra gli importi al cliente). Tutte le prove nel browser delle fasi 2–6 passano (consuntivazione, controllo, report, offerte, fatturazione). Guida d'uso [fatturazione.md](fatturazione.md); README, indice dei documenti e architettura aggiornati. Test: 431 backend, 42 frontend. Nessuna migrazione |
 
 ## Obiettivo e punto di partenza
 
@@ -141,19 +141,21 @@ Si procede da G0 a G7 in quest'ordine. G0 prepara tutto; G1 (milestone) e G2 (pi
 
 **Fatto quando:** passano tutte le prove, comprese quelle delle fasi precedenti.
 
+**Com'è andato (18/12/2026).** Il controllo sul TL è un test di integrazione che legge come TL 14 risposte delle API (piani, piano, milestone, rate, maturato del mese aperto e chiuso, per progetto e per cliente, riepilogo del progetto, SAL, previsione) e cerca importi diversi da zero e il simbolo dell'euro; poi i file CSV (rate, maturato, previsione: le colonne in euro restano vuote), il rendiconto (404) e il Word del SAL (niente importi anche se il PM li ha scelti). Le cinque prove nel browser girano una dopo l'altra, ognuna su un database appena preparato.
+
 ## Criteri di completamento
 
-- [ ] Milestone di progetto e rate si pianificano separatamente; una rata si lega a una milestone o a un SAL solo se lo si sceglie.
-- [ ] Il piano nasce dall'offerta vinta e si conferma solo se le rate fanno il valore dell'accordo.
-- [ ] Le rate a data e quelle dei canoni maturano da sole; le rate future di un canone si tolgono.
-- [ ] Chiudendo un mese nascono le rate dei consuntivi e il SAL interno; riaprendolo si tolgono.
-- [ ] Controller, PMSenior e PM del progetto segnano le fatture emesse; nessun altro.
-- [ ] Il ricavo maturato dell'esempio "Portale ordini" torna al centesimo.
-- [ ] Il SAL in Word si apre e non contiene costi né margini.
-- [ ] La previsione mostra 24 mesi e i suoi totali coincidono con tabella e file.
-- [ ] Il TL non vede importi in nessuna pagina, risposta o file della fatturazione.
-- [ ] Ogni modifica di milestone, piani, rate e SAL è nello Storico.
-- [ ] Documentazione in `docs/` e prove nel browser aggiornate; `docker compose` sul PC con la migrazione 012.
+- [x] Milestone di progetto e rate si pianificano separatamente; una rata si lega a una milestone o a un SAL solo se lo si sceglie.
+- [x] Il piano nasce dall'offerta vinta e si conferma solo se le rate fanno il valore dell'accordo.
+- [x] Le rate a data e quelle dei canoni maturano da sole; le rate future di un canone si tolgono.
+- [x] Chiudendo un mese nascono le rate dei consuntivi e il SAL interno; riaprendolo si tolgono.
+- [x] Controller, PMSenior e PM del progetto segnano le fatture emesse; nessun altro.
+- [x] Il ricavo maturato dell'esempio "Portale ordini" torna al centesimo.
+- [x] Il SAL in Word si apre e non contiene costi né margini.
+- [x] La previsione mostra 24 mesi e i suoi totali coincidono con tabella e file.
+- [x] Il TL non vede importi in nessuna pagina, risposta o file della fatturazione.
+- [x] Ogni modifica di milestone, piani, rate e SAL è nello Storico.
+- [x] Documentazione in `docs/` e prove nel browser aggiornate; `docker compose` sul PC con la migrazione 012.
 
 ## Rischi
 
