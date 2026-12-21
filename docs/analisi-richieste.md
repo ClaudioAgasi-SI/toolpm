@@ -1,10 +1,10 @@
 # ToolPM — Analisi delle Richieste evolutive
 
-Analisi del 21/12/2026: decisioni confermate dall'utente il 21/12, tranne la 9. Copia della Claude Doc [ToolPM — Analisi delle Richieste evolutive](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb).
+Analisi DEFINITIVA del 21/12/2026: tutte le quindici decisioni confermate dall'utente. Copia della Claude Doc [ToolPM — Analisi delle Richieste evolutive](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb).
 
 ## Scopo e perimetro
 
-La sezione **Richieste evolutive** registra e segue le richieste del cliente sui progetti già aperti, dalla presa in carico alla chiusura, e ne decide la fatturazione. Gestisce quattro tipi: **change request** stimate e approvate dal cliente, **piccole evolutive** senza preventivo, **anomalie in garanzia** e **ticket di assistenza** con livelli di servizio. Ogni tipo ha la sua sezione nel menu, la sua numerazione (CR, RE, BF, AS) e il suo percorso; il tipo non cambia dopo la creazione. Decisioni confermate il 21/12/2026, tranne la 9.
+La sezione **Richieste evolutive** registra e segue le richieste del cliente sui progetti già aperti, dalla presa in carico alla chiusura, e ne decide la fatturazione. Gestisce quattro tipi: **change request** stimate e approvate dal cliente, **piccole evolutive** senza preventivo, **anomalie in garanzia** e **ticket di assistenza** con livelli di servizio. Ogni tipo ha la sua sezione nel menu, la sua numerazione (CR, RE, BF, AS) e il suo percorso; il tipo non cambia dopo la creazione. Decisioni confermate il 21/12/2026.
 
 Si usa così:
 
@@ -89,7 +89,7 @@ Ogni richiesta ha un modo di fatturazione, proposto dal tipo e dal piano di fatt
 | A pacchetto | L’attività entra nel pacchetto scelto e ne consuma le giornate; la richiesta mostra quante ne ha consumate | Con le rate del pacchetto già previste; oltre il pacchetto vale la regola della Fatturazione (segnalate, non fatturate da sole) |
 | Non fatturata | Nessun accordo: garanzia, cortesia o assistenza compresa nel canone | Mai; ore e costo restano visibili |
 
-**Le ore non fatturate restano fuori.** Le ore delle attività di richieste non fatturate non entrano mai in un accordo a consuntivo o a pacchetto, anche quando l’accordo non indica le attività e quindi prende tutte le ore del progetto (decisione 9). Senza questa regola una correzione in garanzia finirebbe in fattura.
+**Le regole della Fatturazione non cambiano (decisione 9).** Un accordo a consuntivo o a pacchetto che non elenca attività conta tutte le ore del progetto, comprese quelle di BF in garanzia e di assistenza nel canone. Per tenerle fuori, il PM elenca nell’accordo le attività da fatturare.
 
 **Se il progetto non ha l’accordo che serve** (per esempio nessun accordo a consuntivo), la richiesta si può prendere in carico lo stesso: ToolPM la segnala in Da fatturare e nella pagina della richiesta finché il PM non aggiunge l’accordo nel piano.
 
@@ -128,7 +128,7 @@ Le altre richieste non hanno SLA; per loro contano la data prevista di consegna 
 | RF5 | Stimare una change request con lo strumento delle offerte (gruppi, voci, contingenza, costo, prezzo, sconto, margine) e farla approvare internamente sotto il margine minimo |
 | RF6 | Produrre il preventivo in Word e registrare l’esito del cliente; riaprire e rimandare una stima rifiutata, conservando le versioni |
 | RF7 | Scegliere il modo di fatturazione con la proposta del tipo; creare l’accordo a corpo senza rate o collegare l’attività all’accordo a consuntivo o al pacchetto |
-| RF8 | Escludere le ore delle richieste non fatturate da ogni accordo a consuntivo o a pacchetto (decisione 9, da confermare) |
+| RF8 | Collegare l’attività della richiesta all’accordo a consuntivo o al pacchetto scelto, aggiungendola al suo elenco di attività; nessuna modifica alle regole della Fatturazione (decisione 9) |
 | RF9 | Nuova condizione di rata “Alla richiesta risolta”, maturata dal passaggio a Risolta; segnalare gli accordi delle CR le cui rate non coprono il prezzo |
 | RF10 | Tabella SLA per progetto; scadenze in ore lavorative; sospensione in attesa del cliente; stato in tempo, in scadenza, violato |
 | RF11 | Notifiche in ToolPM per richiesta nuova, preventivo da approvare, esito del cliente, SLA in scadenza o violato, richiesta risolta |
@@ -187,7 +187,7 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 **Aggiunte:**
 
-- `attivita`: `richiestaId` facoltativo e `fatturabile` (falso per le richieste non fatturate).
+- `attivita`: `richiestaId` facoltativo.
 - Piani di fatturazione: condizione di rata `richiestaRisolta` con `richiestaId`; accordo a corpo con `richiestaId`.
 - Parametri: percentuale “in scadenza” (80%), calendario delle ore lavorative.
 - Contatori: `richieste-TIPO-AAAA`.
@@ -220,11 +220,11 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 ## Decisioni da confermare
 
-Le quindici decisioni sono state discusse il 21/12/2026: la colonna Responso riporta la risposta, la colonna Decisione cosa si realizza. Resta aperta la 9.
+Le quindici decisioni sono state discusse il 21/12/2026: la colonna Responso riporta la risposta, la colonna Decisione cosa si realizza. Tutte confermate.
 
 | # | Questione | Decisione | Responso |
 | --- | --- | --- | --- |
-| 1 | Numerazione | Numerazione per tipo, progressiva per anno: `CR` change request, `RE` richiesta evolutiva, `BF` bug fixing, `AS` assistenza (prefisso AS proposto) | Preferisco numerazioni differenti in base al tipo rihiesta, quindi i prefissi potrebbero essere “RE” per chiesta evolutiva “CR” per change request “BF” per bug fixing request&#32; |
+| 1 | Numerazione | Numerazione per tipo, progressiva per anno: `CR` change request, `RE` richiesta evolutiva, `BF` bug fixing, `AS` assistenza | Preferisco numerazioni differenti in base al tipo richiesta: RE richiesta evolutiva, CR change request, BF bug fixing request; AS per l’assistenza (21/12) |
 | 2 | Una sezione o quattro | Quattro sezioni nel menu, una per tipo, con dati, report e regole comuni | 4 sezioni |
 | 3 | Soglia delle piccole evolutive | Nessuna soglia; il tipo non cambia: una richiesta del tipo sbagliato si chiude e se ne apre una nuova | no, non  mi interessa. Il tipo richiesta nn cambia. Se dovesse accadere che una BF diventa una CR, l’utente chiuderà la prima ed aprirà una nuova segnalzione di tipo CR |
 | 4 | Chi registra | PM, PMSenior, TL del progetto, commerciale del cliente e risorse del progetto | Anche le risorse possono registrarle |
@@ -232,7 +232,7 @@ Le quindici decisioni sono state discusse il 21/12/2026: la colonna Responso rip
 | 6 | Un’attività per ogni richiesta | Sì, anche per i ticket; le attività da richiesta si possono nascondere nelle pagine del progetto | ok |
 | 7 | Tabella SLA | Per progetto, con valori di partenza modificabili; nessun SLA per i progetti senza assistenza | ok |
 | 8 | Ore lavorative | Lun–ven 9–18, festività del calendario aziendale; uguali per tutti i progetti | ok |
-| 9 | Ore non fatturate negli accordi | Da confermare: le ore delle richieste non fatturate non entrano mai negli accordi a consuntivo o a pacchetto, anche in quelli senza elenco di attività (correzione della Fatturazione) | Questo punto me lo spieghi meglio? |
+| 9 | Ore non fatturate negli accordi | Nessuna modifica alla Fatturazione: chi vuole tenere fuori le ore non fatturate elenca le attività nell’accordo | Questo punto me lo spieghi meglio? Dopo la spiegazione (21/12): meglio di no |
 | 10 | Rata del preventivo | L’accordo a corpo della CR nasce senza rate: le scrive il PM; finché non coprono il prezzo, ToolPM lo segnala | non voglio pre impostare la rata con un valore preimpostato |
 | 11 | Chiusura | Manuale del PM; Risolta da 30 giorni senza riapertura → proposta di chiusura nell’elenco, non automatica | ok |
 | 12 | Avvisi SLA | Notifica in ToolPM a PM e TL, controllo ogni 15 minuti in orario lavorativo; un riepilogo giornaliero per mail più avanti | ok. In futuro evetualmente aggiungeremo delle notifiche via mail giornaliere |
