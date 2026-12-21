@@ -574,6 +574,13 @@ Sezione Fatturazione e SAL; analisi in [analisi-fatturazione.md](analisi-fattura
   | GET | `/api/fatturazione/progetti/:id/rendiconto?mese=&formato=` | chi vede gli euro del progetto | Rendiconto del mese degli accordi a consuntivo (decisione 12): fogli "Per ruolo" (giornate, tariffa, importo) e "Per attività"; Excel di default, CSV del primo foglio; 404 senza accordi a consuntivo confermati |
  Nel piano del progetto (`GET .../piano`) ogni rata ha anche `pronta` e, a chi vede gli euro, `fattura`, `storni` e `azioni` {viaLibera, fattura, storno, togli}.
 
+### RichiesteModule — `/api/richieste` (fase 7)
+
+Sezioni Change request, Richieste evolutive, Bug fixing e Assistenza; analisi in [analisi-richieste.md](analisi-richieste.md), piano in [piano-fase7.md](piano-fase7.md). Codice in `src/richieste/`. I quattro tipi stanno in una sola collection `richieste` (scelta tecnica T1).
+
+- **Preparazione (blocco H0).** Modulo registrato sotto `/api/richieste`, ancora senza endpoint; migrazione `013-richieste` (vedi [database.md](database.md)); parametro `richieste` con il suo validatore in `parametri.controller.ts` (`sogliaScadenzaPercento` 1–99, `giorniPropostaChiusura` 1–365, `oraInizio` 0–23 e `oraFine` 1–24 con l'inizio prima della fine, tutti interi).
+- **Permessi** (`src/permessi/regole.ts`): globale `vedereRichieste` (chi ha una risorsa collegata o un'abilitazione, controller, commerciale; quali richieste lo decide il progetto). Per progetto, con `ProgettoPerFatturazione`, i clienti del commerciale e, per le risorse, l'insieme delle risorse assegnate alle attività del progetto: `registraRichiesta` (TL e PM del progetto, PMSenior, commerciale del cliente, risorse del progetto; decisione 4), `vedeRichiesteProgetto` (come la fatturazione; la risorsa vede solo le sue), `gestisceRichiesta` (TL e PM del progetto, PMSenior), `chiudeRichiesta`, `gestisceFatturazioneRichiesta` e `gestisceSla` (PM del progetto e PMSenior), `vedeEuroRichiesta` (mai il TL), `gestiscePreventivo` (PM del progetto, PMSenior, commerciale del cliente), `approvaStimaSottoMargine` (PMSenior; decisione 5).
+
 ### Health — `/api/health`
 
 `GET /api/health` → `{ "status": "ok", "database": "toolpm", "mongodb": "connesso" | "non connesso", "replicaSet": "rs0" | null }`. `replicaSet` è il nome del replica set di MongoDB, `null` con un'istanza singola (vedi [mongodb-replica-set.md](mongodb-replica-set.md)).

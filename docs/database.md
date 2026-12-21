@@ -265,6 +265,15 @@ Sezione Fatturazione e SAL, create dalla migrazione `012-fatturazione` con valid
 - `sal`: SAL per il cliente — `progettoId`, `numero` (unico per progetto), `data`, `avanzamento` [{attivitaId, percentuale 0–100}], `percentualeComplessiva`, `milestone`, `mostraImporti`, `maturatoCentesimi`, `fatturatoCentesimi`, `note`, `rateIds` (rate "Al SAL approvato" scelte nel SAL; dal G5), `stato` (`bozza`, `inviato`, `approvato`, `contestato`), `inviatoIl`, `esito` {da, il, data, riferimento, motivo}, `sostituisce`, `versione`. Dall'invio `milestone` (raggiunte e da raggiungere alla data del SAL, con il ritardo) e gli importi (se mostrati) sono la fotografia di quel giorno; sulle rate `salId` dice quale SAL le sblocca.
 - `maturato_mensile`: SAL interno dei mesi chiusi — `mese` (AAAA-MM), `progettoId`, `accordoId` (unici insieme), `modalita`, `centroCostoId`, `clienteId`, `maturatoCentesimi`, `fatturatoCentesimi`, `daEmettereCentesimi`, `anticipatoCentesimi`, `avanzamento`, `giornate`, `calcolatoIl`. Indice anche su `progettoId` + `mese`.
 
+## Collection `richieste`, `sla_progetti`, `notifiche` (fase 7)
+
+Sezioni delle richieste, create dalla migrazione `013-richieste` con validatori e indici; modello completo in [analisi-richieste.md](analisi-richieste.md) ("Modello dei dati").
+
+- `richieste`: le richieste dei quattro tipi — `numero` (`CR|RE|BF|AS-AAAA-NNNN`, unico), `tipo` (`cr`, `evolutiva`, `bugFixing`, `assistenza`; non cambia), `progettoId`, `clienteId`, `titolo`, `descrizione`, `priorita` (`bloccante`, `alta`, `media`, `bassa`), `stato` (`nuova`, `inStima`, `inApprovazione`, `preventivoInviato`, `approvata`, `rifiutata`, `inLavorazione`, `inAttesaCliente`, `risolta`, `chiusa`, `annullata`), `richiedente` {nome, contatto}, `origine` (`mail`, `telefono`, `riunione`, `interna`, `esterna`), `sistemaEsterno`, `riferimentoEsterno`, `ricevutaIl`, `desiderataIl`, `previstaIl`, `assegnatariIds`, `attivitaId`, `stimaGiorni`, `stima`, `stimeRifiutate`, `approvazioneInterna`, `esitoCliente`, `fatturazione` {modo (`preventivo`, `consuntivo`, `pacchetto`, `nonFatturata`), accordoId}, `sla` {scadenze, minuti sospesi, stato, avvisi}, `risoltaIl`, `chiusura`, `annullamento`, `eventi`, `link`, `versione`. Indici: `tipo` + `stato` + `ricevutaIl`; `progettoId` + `tipo` + `stato`; `assegnatariIds`; `attivitaId`; `sistemaEsterno` + `riferimentoEsterno` unico quando ci sono entrambi.
+- `sla_progetti`: tabella SLA di un progetto (`progettoId` unico) — `livelli` [{priorita, orePresaInCarico, oreRisoluzione}], `versione`.
+- `notifiche`: notifiche in ToolPM per utente (scelta tecnica T3) — `utenteId`, `testo`, `link`, `argomento`, `chiave` (unica per utente quando c'è: niente doppioni), `letta`, `creataIl`, `lettaIl`.
+- `attivita`: indice sparso su `richiestaId` (attività nate da una richiesta, dal blocco H2).
+
 ## Collection `utenti`
 
 Utenti che accedono a ToolPM (fase 1, blocco B2). Indice unico su `email` (migrazione `003-indici-utenti`).
@@ -285,13 +294,14 @@ Più i campi di tracciamento.
 
 ## Collection `parametri`
 
-Parametri di sistema, un documento per chiave (indice unico su `chiave`). Valori iniziali creati dalle migrazioni `001-parametri`, `011-offerte` e `012-fatturazione`.
+Parametri di sistema, un documento per chiave (indice unico su `chiave`). Valori iniziali creati dalle migrazioni `001-parametri`, `011-offerte`, `012-fatturazione` e `013-richieste`.
 
 | Chiave | Valore iniziale | Uso |
 |---|---|---|
 | `oreGiorno` | `8` | Ore che fanno un giorno, per confrontare ore consuntivate e stime in giorni |
 | `soglieEvm` | `{ anticipo: 1.05, ritardo: 0.95, fortementeInRitardo: 0.85 }` | Soglie degli stati di tempi e costi dell'EVM |
 | `fatturazione` | `{ sogliaPacchettoPercento: 80, mesiCanoni: 12, avanzamentoVecchioGiorni: 31 }` | Fatturazione (fase 6): consumo dei pacchetti oltre il quale avvisare, mesi in avanti delle rate dei canoni, giorni dopo i quali un avanzamento non aggiornato si segnala |
+| `richieste` | `{ sogliaScadenzaPercento: 80, giorniPropostaChiusura: 30, oraInizio: 9, oraFine: 18 }` | Richieste (fase 7): tempo SLA consumato oltre il quale un ticket è "in scadenza", giorni da Risolta dopo i quali si propone la chiusura, orario lavorativo degli SLA |
 | `offerte` | `{ margineMinimoPercento: 25, validitaGiorni: 60, motiviPerdita: [Prezzo, Tempi, Concorrente, Rinuncia del cliente, Altro] }` | Offerte (fase 5): margine sotto il quale l'approvazione chiede una nota, validità predefinita dall'invio, motivi di perdita |
 
 Campi: `chiave` (string, unica), `valore` (qualsiasi tipo), `descrizione`, più i campi di tracciamento.
@@ -312,6 +322,7 @@ Registro delle migrazioni eseguite da `npm run migra`: `_id` è il nome dello sc
 | `008-controllo` | Crea `periodi` e `audit_log` con i validatori `$jsonSchema` e i loro indici (fase 3) |
 | `011-offerte` | Collection `offerte`, `offerte_revisioni`, `listino_vendita`, `contatori` con validatori e indici; indice sparso `offertaId` su `progetti`; parametro `offerte` (margine minimo 25%, validità 60 giorni, motivi di perdita), senza toccarlo se esiste già (fase 5, blocco F0) |
 | `012-fatturazione` | Collection `milestone_progetto`, `piani_fatturazione`, `rate_fatturazione`, `sal`, `maturato_mensile` con validatori e indici; parametro `fatturazione` (soglia dei pacchetti 80%, canoni 12 mesi avanti, avanzamento vecchio dopo 31 giorni), senza toccarlo se esiste già (fase 6, blocco G0) |
+| `013-richieste` | Collection `richieste`, `sla_progetti`, `notifiche` con validatori e indici; indice su `attivita.richiestaId`; parametro `richieste` (in scadenza all'80%, proposta di chiusura dopo 30 giorni, orario 9–18), senza toccarlo se esiste già (fase 7, blocco H0) |
 | `010-blocco-batch` | Indice unico parziale `una_in_corso_per_procedura` su `esecuzioni_batch` (una sola esecuzione `inCorso` per procedura); le eventuali esecuzioni rimaste in corso diventano `interrotta` (fase 4, blocco E3) |
 | `009-report` | Crea `evm_giornalieri` (indice unico progetto + giorno) ed `esecuzioni_batch` con i validatori; indice `consuntivi { "righe.stato": 1, data: 1 }` per i report di periodo (fase 4) |
 

@@ -2,6 +2,15 @@ import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import mongoose from 'mongoose';
 import { PermessiService } from './permessi.service.js';
 import {
+  approvaStimaSottoMargine,
+  chiudeRichiesta,
+  gestisceFatturazioneRichiesta,
+  gestiscePreventivo,
+  gestisceRichiesta,
+  gestisceSla,
+  registraRichiesta,
+  vedeEuroRichiesta,
+  vedeRichiesteProgetto,
   annullaRata,
   correggePianoConfermato,
   gestisceFatturazione,
@@ -197,8 +206,8 @@ describe('modifica delle caratteristiche dal Pianificatore (decisioni del 19/11/
 describe('permessi globali', () => {
   it('per ogni profilo', () => {
     const riga = (s: Soggetto) => Object.entries(permessiGlobali(s)).filter(([, v]) => v).map(([k]) => k);
-    expect(riga(RISORSA)).toEqual(['consuntivare']);
-    expect(riga(TL)).toEqual(['creareProgetto', 'consuntivare', 'approvare', 'vedereReport', 'vedereOfferte', 'vedereFatturazione']);
+    expect(riga(RISORSA)).toEqual(['consuntivare', 'vedereRichieste']);
+    expect(riga(TL)).toEqual(['creareProgetto', 'consuntivare', 'approvare', 'vedereReport', 'vedereOfferte', 'vedereFatturazione', 'vedereRichieste']);
     expect(riga(PM)).toEqual([
       'creareProgetto',
       'gestireRisorse',
@@ -210,6 +219,7 @@ describe('permessi globali', () => {
       'creareOfferte',
       'vedereListino',
       'vedereFatturazione',
+      'vedereRichieste',
     ]);
     expect(riga(PMSENIOR)).toEqual([
       'gestireClienti',
@@ -226,6 +236,7 @@ describe('permessi globali', () => {
       'vedereListino',
       'gestireListino',
       'vedereFatturazione',
+      'vedereRichieste',
     ]);
     expect(riga(CONTROLLER)).toEqual([
       'gestireParametri',
@@ -239,9 +250,10 @@ describe('permessi globali', () => {
       'vedereListino',
       'gestireListino',
       'vedereFatturazione',
+      'vedereRichieste',
     ]);
     // Commerciale (fase 5): offerte e listino in lettura, nient'altro.
-    expect(riga(persona('cora', null, ['risorsa', 'commerciale']))).toEqual(['consuntivare', 'vedereOfferte', 'creareOfferte', 'vedereListino', 'vedereFatturazione']);
+    expect(riga(persona('cora', null, ['risorsa', 'commerciale']))).toEqual(['consuntivare', 'vedereOfferte', 'creareOfferte', 'vedereListino', 'vedereFatturazione', 'vedereRichieste']);
     // L'amministratore senza risorsa collegata non consuntiva.
     expect(riga(ADMIN)).toEqual(['gestireRuoli', 'gestireUtenti']);
   });
@@ -438,5 +450,47 @@ describe('fatturazione (fase 6)', () => {
       for (const s of [PM, TL_PM, PMSENIOR, CONTROLLER]) expect(regola(s, P)).toBe(true);
       for (const s of [TL, COMM, RISORSA, PM_ESTERNO, TL_ESTERNO, ADMIN, EX_PM]) expect(regola(s, P)).toBe(false);
     }
+  });
+});
+
+describe('richieste evolutive (fase 7)', () => {
+  const COMM = persona('cora', null, ['risorsa', 'commerciale']);
+  const CLIENTE = String(new mongoose.Types.ObjectId());
+  const P = { ...PROGETTO, clienteId: CLIENTE };
+  const suoi = new Set([CLIENTE]);
+  const risorse = new Set(['r-rita']);
+
+  it('registra: approvatori, PMSenior, commerciale del cliente e risorse del progetto (decisione 4)', () => {
+    for (const s of [TL, PM, TL_PM, PMSENIOR]) expect(registraRichiesta(s, P)).toBe(true);
+    expect(registraRichiesta(COMM, P, suoi)).toBe(true);
+    expect(registraRichiesta(COMM, P, new Set())).toBe(false);
+    expect(registraRichiesta(RISORSA, P, undefined, risorse)).toBe(true);
+    expect(registraRichiesta(RISORSA, P)).toBe(false);
+    for (const s of [CONTROLLER, TL_ESTERNO, PM_ESTERNO, ADMIN, EX_PM]) expect(registraRichiesta(s, P, suoi, risorse)).toBe(false);
+  });
+
+  it('vede tutte le richieste del progetto: come la fatturazione', () => {
+    for (const s of [TL, PM, PMSENIOR, CONTROLLER]) expect(vedeRichiesteProgetto(s, P)).toBe(true);
+    expect(vedeRichiesteProgetto(COMM, P, suoi)).toBe(true);
+    for (const s of [RISORSA, PM_ESTERNO, ADMIN]) expect(vedeRichiesteProgetto(s, P, suoi)).toBe(false);
+  });
+
+  it('gestisce: TL e PM; chiude, fatturazione e SLA: solo PM e PMSenior', () => {
+    for (const s of [TL, PM, TL_PM, PMSENIOR]) expect(gestisceRichiesta(s, P)).toBe(true);
+    for (const s of [RISORSA, COMM, CONTROLLER, PM_ESTERNO, EX_PM]) expect(gestisceRichiesta(s, P)).toBe(false);
+    for (const regola of [chiudeRichiesta, gestisceFatturazioneRichiesta, gestisceSla]) {
+      for (const s of [PM, TL_PM, PMSENIOR]) expect(regola(s, P)).toBe(true);
+      for (const s of [TL, RISORSA, COMM, CONTROLLER, PM_ESTERNO]) expect(regola(s, P)).toBe(false);
+    }
+  });
+
+  it('importi mai al TL; preventivo anche al commerciale; sotto margine solo il PMSenior (decisione 5)', () => {
+    expect(vedeEuroRichiesta(TL, P)).toBe(false);
+    for (const s of [PM, PMSENIOR, CONTROLLER]) expect(vedeEuroRichiesta(s, P)).toBe(true);
+    expect(gestiscePreventivo(COMM, P, suoi)).toBe(true);
+    expect(gestiscePreventivo(TL, P)).toBe(false);
+    expect(gestiscePreventivo(PM, P)).toBe(true);
+    expect(approvaStimaSottoMargine(PMSENIOR)).toBe(true);
+    for (const s of [PM, TL, CONTROLLER]) expect(approvaStimaSottoMargine(s)).toBe(false);
   });
 });

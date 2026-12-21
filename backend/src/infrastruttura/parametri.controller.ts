@@ -40,6 +40,16 @@ const VALIDATORI: Record<string, (v: unknown) => string | null> = {
     if (!intero(f.avanzamentoVecchioGiorni, 1, 365)) return 'fatturazione.avanzamentoVecchioGiorni deve essere un intero tra 1 e 365';
     return null;
   },
+  // Fase 7 (richieste): soglia "in scadenza" degli SLA, giorni per proporre la chiusura, orario lavorativo.
+  richieste: (v) => {
+    const r = v as { sogliaScadenzaPercento?: unknown; giorniPropostaChiusura?: unknown; oraInizio?: unknown; oraFine?: unknown } | null;
+    const intero = (x: unknown, min: number, max: number) => typeof x === 'number' && Number.isInteger(x) && x >= min && x <= max;
+    if (!r || !intero(r.sogliaScadenzaPercento, 1, 99)) return 'richieste.sogliaScadenzaPercento deve essere un intero tra 1 e 99';
+    if (!intero(r.giorniPropostaChiusura, 1, 365)) return 'richieste.giorniPropostaChiusura deve essere un intero tra 1 e 365';
+    if (!intero(r.oraInizio, 0, 23) || !intero(r.oraFine, 1, 24) || (r.oraFine as number) <= (r.oraInizio as number))
+      return 'richieste.oraInizio e richieste.oraFine devono essere ore intere con l\'inizio prima della fine';
+    return null;
+  },
 };
 
 /** Parametri di sistema (fase 1, blocco B3): li legge chi ha fatto l'accesso, li modifica il controller. */

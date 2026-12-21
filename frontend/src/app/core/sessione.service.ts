@@ -29,7 +29,9 @@ export type PermessoGlobale =
   | 'vedereListino'
   | 'gestireListino'
   // Fatturazione e SAL (fase 6)
-  | 'vedereFatturazione';
+  | 'vedereFatturazione'
+  // Richieste evolutive (fase 7)
+  | 'vedereRichieste';
 
 /** Utente che ha fatto l'accesso, come lo restituisce GET /api/auth/me. */
 export interface UtenteSessione {

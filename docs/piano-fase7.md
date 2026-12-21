@@ -10,7 +10,7 @@ I blocchi si fanno in quest’ordine: ognuno usa quello che consegnano i precede
 
 | Blocco | Contenuto | Stato | Note |
 | --- | --- | --- | --- |
-| H0 | Fondamenta: migrazione, permessi, modulo e quattro sezioni vuote | Da fare |  |
+| H0 | Fondamenta: migrazione, permessi, modulo e quattro sezioni vuote | Fatto (21/12/2026) | Migrazione 013-richieste, permesso vedereRichieste e regole per progetto, quattro voci di menu; test 439 backend, 44 frontend |
 | H1 | Registrazione, numerazione per tipo, elenchi e pagina della richiesta | Da fare |  |
 | H2 | Ciclo di vita e lavorazione: la richiesta diventa un’attività | Da fare |  |
 | H3 | Stima e preventivo delle CR | Da fare |  |

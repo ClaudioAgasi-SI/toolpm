@@ -71,6 +71,8 @@ export const PERMESSI_GLOBALI = [
   'gestireListino',
   // Fatturazione e SAL (fase 6)
   'vedereFatturazione',
+  // Richieste evolutive (fase 7)
+  'vedereRichieste',
 ] as const;
 export type PermessoGlobale = (typeof PERMESSI_GLOBALI)[number];
 
@@ -138,6 +140,10 @@ export function permessoGlobale(s: Soggetto, permesso: PermessoGlobale): boolean
       // Fatturazione (fase 6): chi ha un'abilitazione (il TL solo giornate e date), controller e commerciali;
       // quali progetti lo decide il progetto.
       return s.abilitazione !== null || s.ruoli.includes('controller') || eCommerciale(s);
+    case 'vedereRichieste':
+      // Richieste evolutive (fase 7, decisione 4): chi lavora sui progetti (anche le risorse, che registrano
+      // richieste), controller e commerciali; quali richieste lo decide il progetto.
+      return Boolean(s.risorsaId) || s.abilitazione !== null || s.ruoli.includes('controller') || eCommerciale(s);
   }
 }
 
@@ -475,4 +481,67 @@ export function annullaRata(s: Soggetto, p: ProgettoPerPermessi): boolean {
 /** Corregge un piano già confermato: chi lo gestisce e il controller. */
 export function correggePianoConfermato(s: Soggetto, p: ProgettoPerPermessi): boolean {
   return s.ruoli.includes('controller') || pmDelProgettoOSenior(s, p);
+}
+
+// ---- Richieste evolutive (fase 7, analisi definitiva del 21/12/2026) ----
+
+/**
+ * Risorsa del progetto: assegnata ad almeno un'attività del progetto. L'insieme delle risorse
+ * (risorsaId) lo procura chi chiama, dalle attività del progetto.
+ */
+function risorsaDelProgetto(s: Soggetto, risorseDelProgetto?: ReadonlySet<string>) {
+  return Boolean(s.risorsaId && risorseDelProgetto?.has(s.risorsaId));
+}
+
+/**
+ * Vede tutte le richieste del progetto: approvatori (TL e PM), PMSenior, controller e commerciali del cliente.
+ * La risorsa del progetto vede solo le richieste che ha registrato o su cui è assegnata (lo filtra il servizio).
+ */
+export function vedeRichiesteProgetto(s: Soggetto, p: ProgettoPerFatturazione, clientiDelCommerciale?: ReadonlySet<string>): boolean {
+  return vedeFatturazioneProgetto(s, p, clientiDelCommerciale);
+}
+
+/** Registra una richiesta sul progetto (decisione 4): PM, PMSenior, TL, commerciale del cliente e risorse del progetto. */
+export function registraRichiesta(
+  s: Soggetto,
+  p: ProgettoPerFatturazione,
+  clientiDelCommerciale?: ReadonlySet<string>,
+  risorseDelProgetto?: ReadonlySet<string>,
+): boolean {
+  return profiloDiApprovazione(s, p) !== null || commercialeDelCliente(s, p, clientiDelCommerciale) || risorsaDelProgetto(s, risorseDelProgetto);
+}
+
+/** Prende in carico, assegna, stima le giornate e cambia stato (tranne Chiusa): TL e PM del progetto, PMSenior. */
+export function gestisceRichiesta(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return profiloDiApprovazione(s, p) !== null;
+}
+
+/** Chiude la richiesta (decisione 11) e ne sceglie il modo di fatturazione: PM del progetto e PMSenior. */
+export function chiudeRichiesta(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return pmDelProgettoOSenior(s, p);
+}
+
+/** Importi delle richieste (costi, prezzi, margini): come la fatturazione, mai il TL. */
+export function vedeEuroRichiesta(s: Soggetto, p: ProgettoPerFatturazione, clientiDelCommerciale?: ReadonlySet<string>): boolean {
+  return vedeEuroFatturazione(s, p, clientiDelCommerciale);
+}
+
+/** Manda il preventivo di una CR e ne registra l'esito: PM del progetto, PMSenior e commerciale del cliente. */
+export function gestiscePreventivo(s: Soggetto, p: ProgettoPerFatturazione, clientiDelCommerciale?: ReadonlySet<string>): boolean {
+  return pmDelProgettoOSenior(s, p) || commercialeDelCliente(s, p, clientiDelCommerciale);
+}
+
+/** Approva internamente una stima sotto il margine minimo (decisione 5): solo il PMSenior. */
+export function approvaStimaSottoMargine(s: Soggetto): boolean {
+  return ePMSenior(s);
+}
+
+/** Modo di fatturazione e accordi della richiesta: PM del progetto e PMSenior. */
+export function gestisceFatturazioneRichiesta(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return pmDelProgettoOSenior(s, p);
+}
+
+/** Tabella SLA del progetto: PM del progetto e PMSenior. */
+export function gestisceSla(s: Soggetto, p: ProgettoPerPermessi): boolean {
+  return pmDelProgettoOSenior(s, p);
 }

@@ -10,6 +10,7 @@ import { ComuniModule } from './comuni/comuni.module.js';
 import { ConsuntivazioneModule } from './consuntivazione/consuntivazione.module.js';
 import { OfferteModule } from './offerte/offerte.module.js';
 import { FatturazioneModule } from './fatturazione/fatturazione.module.js';
+import { RichiesteModule } from './richieste/richieste.module.js';
 import { HealthController } from './health.controller.js';
 import { ContestoUtenteMiddleware } from './infrastruttura/contesto-utente.middleware.js';
 import { InfrastrutturaModule } from './infrastruttura/infrastruttura.module.js';
@@ -50,11 +51,13 @@ import { RisorseModule } from './pianificatore/risorse/risorse.module.js';
     ConsuntivazioneModule,
     OfferteModule,
     FatturazioneModule,
+    RichiesteModule,
     RouterModule.register([
       { path: 'comuni', module: ComuniModule },
       { path: 'consuntivazione', module: ConsuntivazioneModule },
       { path: 'offerte', module: OfferteModule },
       { path: 'fatturazione', module: FatturazioneModule },
+      { path: 'richieste', module: RichiesteModule },
       {
         path: 'pianificatore',
         module: PianificatoreModule,

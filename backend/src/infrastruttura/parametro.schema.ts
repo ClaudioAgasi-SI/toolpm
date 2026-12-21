@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 
 /**
  * Parametro di sistema (collection "parametri"): un documento per chiave.
- * Valori iniziali creati dalle migrazioni 001 (oreGiorno, soglieEvm), 011 (offerte) e 012 (fatturazione).
+ * Valori iniziali creati dalle migrazioni 001 (oreGiorno, soglieEvm), 011 (offerte), 012 (fatturazione) e 013 (richieste).
  */
 @Schema({ collection: 'parametri', versionKey: false })
 export class Parametro {

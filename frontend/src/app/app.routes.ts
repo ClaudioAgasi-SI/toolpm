@@ -46,6 +46,10 @@ export const routes: Routes = [
         path: 'fatturazione',
         loadChildren: () => import('./fatturazione/fatturazione.routes').then((m) => m.FATTURAZIONE_ROUTES),
       },
+      {
+        path: 'richieste',
+        loadChildren: () => import('./richieste/richieste.routes').then((m) => m.RICHIESTE_ROUTES),
+      },
       // Indirizzi del vecchio pianificatore (senza prefisso di sezione).
       { path: 'pianificazione', redirectTo: 'pianificatore/pianificazione' },
       { path: 'risorse', redirectTo: 'pianificatore/risorse' },
