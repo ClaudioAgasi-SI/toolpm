@@ -1,14 +1,14 @@
 # ToolPM — Analisi delle Richieste evolutive
 
-Analisi proposta il 21/12/2026, decisioni da confermare. Copia della Claude Doc [ToolPM — Analisi delle Richieste evolutive](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb).
+Analisi del 21/12/2026: decisioni confermate dall'utente il 21/12, tranne la 9. Copia della Claude Doc [ToolPM — Analisi delle Richieste evolutive](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb).
 
 ## Scopo e perimetro
 
-La sezione **Richieste evolutive** registra e segue le richieste del cliente sui progetti già aperti, dalla presa in carico alla chiusura, e ne decide la fatturazione. Gestisce quattro tipi: **change request** stimate e approvate dal cliente, **piccole evolutive** senza preventivo, **anomalie in garanzia** e **ticket di assistenza** con livelli di servizio. Analisi proposta: le decisioni da confermare sono in fondo.
+La sezione **Richieste evolutive** registra e segue le richieste del cliente sui progetti già aperti, dalla presa in carico alla chiusura, e ne decide la fatturazione. Gestisce quattro tipi: **change request** stimate e approvate dal cliente, **piccole evolutive** senza preventivo, **anomalie in garanzia** e **ticket di assistenza** con livelli di servizio. Ogni tipo ha la sua sezione nel menu, la sua numerazione (CR, RE, BF, AS) e il suo percorso; il tipo non cambia dopo la creazione. Decisioni confermate il 21/12/2026, tranne la 9.
 
 Si usa così:
 
-- **Registrazione.** Il personale interno (PM, TL, commerciale) registra la richiesta ricevuta dal cliente per mail, telefono o riunione. Più avanti arriveranno anche da un sistema esterno di ticketing, da definire: la richiesta ne conserva già origine e riferimento.
+- **Registrazione.** Il personale interno (PM, TL, commerciale e le risorse del progetto) registra la richiesta ricevuta dal cliente per mail, telefono o riunione. Più avanti arriveranno anche da un sistema esterno di ticketing, da definire: la richiesta ne conserva già origine e riferimento.
 - **Stima e preventivo.** Una change request si stima con lo stesso strumento delle offerte (gruppi, voci per ruolo, contingenza, costo, prezzo dal listino del cliente) e diventa un preventivo in Word da far approvare al cliente.
 - **Lavorazione.** Approvata o presa in carico, la richiesta diventa un’**attività del progetto**: le ore si consuntivano su di lei, ed entra in costi, EVM e Pianificatore come le altre attività.
 - **Fatturazione.** Ogni richiesta dice come si fattura: preventivo approvato (rata a corpo nel piano), a consuntivo, scalata da un pacchetto di giornate, oppure non fatturata (garanzia, assistenza compresa nel canone).
@@ -22,10 +22,10 @@ Si usa così:
 
 | Termine | Significato |
 | --- | --- |
-| Richiesta | Qualcosa che il cliente chiede su un progetto aperto; ha un tipo, uno stato, una priorità e un modo di fatturazione |
+| Richiesta | Qualcosa che il cliente chiede su un progetto aperto; ha un tipo che non cambia, uno stato, una priorità e un modo di fatturazione; è numerata per tipo |
 | Change request (CR) | Modifica o funzione nuova da stimare e preventivare; si lavora solo dopo l’approvazione del cliente |
-| Piccola evolutiva | Modifica piccola che si lavora senza preventivo, entro una soglia di giornate; si fattura a consuntivo o scalando un pacchetto |
-| Anomalia in garanzia | Difetto di quanto già consegnato: si corregge senza fatturarla, ma se ne tracciano tempi e costi |
+| Piccola evolutiva | Richiesta evolutiva (RE): modifica piccola che si lavora senza preventivo; si fattura a consuntivo o scalando un pacchetto |
+| Bug fixing (BF), anomalia in garanzia | Difetto di quanto già consegnato: si corregge senza fatturarla, ma se ne tracciano tempi e costi |
 | Ticket di assistenza | Richiesta di supporto con priorità e livelli di servizio |
 | Livello di servizio (SLA) | Tempo massimo di presa in carico e di risoluzione, per priorità, contato in ore lavorative |
 | Preventivo | Stima della CR con il prezzo, approvata internamente e inviata al cliente in Word |
@@ -35,21 +35,21 @@ Si usa così:
 
 ## Tipi di richiesta e ciclo di vita
 
-I quattro tipi condividono gli stati; cambia il percorso. Solo la change request passa da stima, preventivo e approvazione del cliente; gli altri tipi vanno subito in lavorazione con la presa in carico.
+I quattro tipi condividono gli stati ma hanno ciascuno la sua sezione, la sua numerazione e il suo percorso. Solo la change request passa da stima, preventivo e approvazione del cliente; gli altri tipi vanno subito in lavorazione con la presa in carico.
 
 | Tipo | Percorso | Si lavora | Fatturazione di base |
 | --- | --- | --- | --- |
-| Change request | Nuova → In stima → (In approvazione interna) → Preventivo inviato → Approvata o Rifiutata → In lavorazione → Risolta → Chiusa | Dopo l’approvazione del cliente | Preventivo approvato |
-| Piccola evolutiva | Nuova → In lavorazione → Risolta → Chiusa | Subito, entro la soglia di giornate | A consuntivo o a pacchetto, secondo il piano del progetto |
-| Anomalia in garanzia | Nuova → In lavorazione → Risolta → Chiusa | Subito | Non fatturata |
-| Ticket di assistenza | Nuova → In lavorazione ⇄ In attesa del cliente → Risolta → Chiusa | Subito, con i tempi dello SLA | Compreso nel canone (non fatturato) o a consuntivo |
+| Change request (CR) | Nuova → In stima → (In approvazione interna) → Preventivo inviato → Approvata o Rifiutata → In lavorazione → Risolta → Chiusa | Dopo l’approvazione del cliente | Preventivo approvato |
+| Richiesta evolutiva (RE) | Nuova → In lavorazione → Risolta → Chiusa | Subito | A consuntivo o a pacchetto, secondo il piano del progetto |
+| Bug fixing (BF) | Nuova → In lavorazione → Risolta → Chiusa | Subito | Non fatturata |
+| Assistenza (AS) | Nuova → In lavorazione ⇄ In attesa del cliente → Risolta → Chiusa | Subito, con i tempi dello SLA | Compreso nel canone (non fatturato) o a consuntivo |
 
 Regole comuni:
 
 - **Annullata** si può raggiungere da ogni stato prima di Chiusa, con il motivo. Se l’attività esiste ha già ore, che restano.
 - **Risolta → In lavorazione**: se il cliente segnala che non va, la richiesta si riapre senza crearne un’altra.
 - **Chiusa** la mette il PM quando il cliente conferma (o dopo il periodo di verifica, decisione 11); l’attività del progetto si chiude con lei.
-- **Cambio di tipo**: una piccola evolutiva che supera la soglia di giornate diventa change request (serve il preventivo); un’anomalia che non è un difetto diventa piccola evolutiva e quindi fatturabile. Il cambio resta nello storico con il motivo.
+- **Tipo fisso**: il tipo scelto alla registrazione non cambia. Se una richiesta si rivela di un altro tipo (per esempio un BF che è in realtà una CR), l’utente la chiude con il motivo e apre una nuova richiesta del tipo giusto.
 - **Priorità** per tutti i tipi: bloccante, alta, media, bassa. Per i ticket decide i tempi dello SLA; per gli altri tipi serve a ordinare il lavoro.
 
 ## Stima e preventivo delle change request
@@ -84,7 +84,7 @@ Ogni richiesta ha un modo di fatturazione, proposto dal tipo e dal piano di fatt
 
 | Modo | Cosa succede nel piano di fatturazione | Quando si fattura |
 | --- | --- | --- |
-| Preventivo approvato | All’approvazione nasce un accordo a corpo “RE-…” con il prezzo del preventivo e una rata del 100% con la condizione nuova “Alla richiesta risolta”; il PM può spezzarla (per esempio 50% all’approvazione) | Quando la richiesta diventa Risolta, o secondo le rate scritte |
+| Preventivo approvato | All’approvazione nasce un accordo a corpo “CR-…” con il prezzo del preventivo e nessuna rata: le scrive il PM, che può usare anche la condizione nuova “Alla richiesta risolta”; finché le rate non coprono il prezzo, la richiesta e il piano lo segnalano | Secondo le rate scritte dal PM |
 | A consuntivo | L’attività della richiesta entra nell’accordo a consuntivo scelto (di base il primo valido del progetto) | Con la rata del consuntivo alla chiusura del mese, alle tariffe dell’accordo |
 | A pacchetto | L’attività entra nel pacchetto scelto e ne consuma le giornate; la richiesta mostra quante ne ha consumate | Con le rate del pacchetto già previste; oltre il pacchetto vale la regola della Fatturazione (segnalate, non fatturate da sole) |
 | Non fatturata | Nessun accordo: garanzia, cortesia o assistenza compresa nel canone | Mai; ore e costo restano visibili |
@@ -113,7 +113,7 @@ I valori della tabella sono un esempio di partenza: il PM li scrive per progetto
 - **In attesa del cliente** sospende l’orologio della risoluzione finché il cliente non risponde; la scadenza si sposta di conseguenza.
 - **Priorità cambiata**: le scadenze si ricalcolano dall’apertura con i tempi nuovi; il cambio resta nello storico.
 - **Stato SLA**: in tempo, in scadenza (consumato almeno l’80% del tempo), violato. Un ticket violato resta violato anche dopo la risoluzione.
-- **Avvisi**: una notifica in ToolPM al PM e al TL del progetto quando un ticket entra in scadenza o viola lo SLA (controllo periodico, decisione 12).
+- **Avvisi**: una notifica in ToolPM al PM e al TL del progetto quando un ticket entra in scadenza o viola lo SLA (controllo ogni 15 minuti in orario lavorativo, decisione 12). Più avanti si potrà aggiungere un riepilogo giornaliero per mail.
 
 Le altre richieste non hanno SLA; per loro contano la data prevista di consegna e la priorità.
 
@@ -121,20 +121,20 @@ Le altre richieste non hanno SLA; per loro contano la data prevista di consegna 
 
 | # | Requisito |
 | --- | --- |
-| RF1 | Registrare una richiesta su un progetto aperto: tipo, titolo, descrizione, priorità, richiedente del cliente, origine, data di ricezione, data desiderata, allegati come link |
-| RF2 | Numerare le richieste in modo univoco e progressivo per anno: `RE-AAAA-NNNN` |
-| RF3 | Seguire il ciclo di vita per tipo, con controllo dei passaggi consentiti, e annullare con il motivo |
+| RF1 | Registrare una richiesta su un progetto aperto, nella sezione del suo tipo: titolo, descrizione, priorità, richiedente del cliente, origine, data di ricezione, data desiderata, allegati come link |
+| RF2 | Numerare le richieste per tipo, progressive per anno: `CR-AAAA-NNNN`, `RE-AAAA-NNNN`, `BF-AAAA-NNNN`, `AS-AAAA-NNNN` |
+| RF3 | Seguire il ciclo di vita del tipo, con controllo dei passaggi consentiti, e annullare con il motivo; il tipo non cambia dopo la creazione |
 | RF4 | Prendere in carico: assegnare le risorse e creare l’attività del progetto con codice, titolo e stima |
 | RF5 | Stimare una change request con lo strumento delle offerte (gruppi, voci, contingenza, costo, prezzo, sconto, margine) e farla approvare internamente sotto il margine minimo |
 | RF6 | Produrre il preventivo in Word e registrare l’esito del cliente; riaprire e rimandare una stima rifiutata, conservando le versioni |
-| RF7 | Scegliere il modo di fatturazione con la proposta del tipo; creare l’accordo a corpo o collegare l’attività all’accordo a consuntivo o al pacchetto |
-| RF8 | Escludere le ore delle richieste non fatturate da ogni accordo a consuntivo o a pacchetto |
-| RF9 | Nuova condizione di rata “Alla richiesta risolta”, maturata dal passaggio a Risolta |
+| RF7 | Scegliere il modo di fatturazione con la proposta del tipo; creare l’accordo a corpo senza rate o collegare l’attività all’accordo a consuntivo o al pacchetto |
+| RF8 | Escludere le ore delle richieste non fatturate da ogni accordo a consuntivo o a pacchetto (decisione 9, da confermare) |
+| RF9 | Nuova condizione di rata “Alla richiesta risolta”, maturata dal passaggio a Risolta; segnalare gli accordi delle CR le cui rate non coprono il prezzo |
 | RF10 | Tabella SLA per progetto; scadenze in ore lavorative; sospensione in attesa del cliente; stato in tempo, in scadenza, violato |
 | RF11 | Notifiche in ToolPM per richiesta nuova, preventivo da approvare, esito del cliente, SLA in scadenza o violato, richiesta risolta |
-| RF12 | Cambiare tipo (evolutiva → CR oltre la soglia, anomalia → evolutiva) con il motivo |
-| RF13 | Elenco delle richieste con filtri (progetto, cliente, tipo, stato, priorità, SLA, assegnatario, periodo) e pagina della richiesta con stima, ore, costi, fatturazione e storico |
-| RF14 | Report: arretrato aperto, tempi medi di presa in carico e di risoluzione, SLA rispettati per priorità, costo della garanzia, valore delle CR approvate e rifiutate; esportazione Excel e CSV |
+| RF12 | Chiudere con il motivo una richiesta registrata con il tipo sbagliato, perché l’utente ne apra una nuova del tipo giusto |
+| RF13 | Per ogni sezione, elenco con filtri (progetto, cliente, stato, priorità, SLA, assegnatario, periodo) e pagina della richiesta con stima, ore, costi, fatturazione e storico |
+| RF14 | Report su tutti i tipi: arretrato aperto, tempi medi di presa in carico e di risoluzione, SLA rispettati per priorità, costo dei BF in garanzia, valore delle CR approvate e rifiutate; esportazione Excel e CSV |
 | RF15 | Storico di ogni modifica con autore e data, come per le altre sezioni |
 | RF16 | Origine e riferimento esterno su ogni richiesta, per la futura integrazione con un sistema di ticketing |
 
@@ -145,7 +145,7 @@ Le regole seguono quelle della Fatturazione: gli importi li vede solo chi vede g
 | Azione | PM del progetto | PMSenior | TL del progetto | Commerciale del cliente | Controller | Risorsa assegnata |
 | --- | --- | --- | --- | --- | --- | --- |
 | Vedere le richieste del progetto | sì | sì | sì | sì | sì | solo le sue |
-| Registrare una richiesta | sì | sì | sì | sì | no | no |
+| Registrare una richiesta | sì | sì | sì | sì | no | sì, sui suoi progetti |
 | Prendere in carico, assegnare, cambiare stato | sì | sì | sì (non Chiusa) | no | no | no |
 | Stimare (giornate) | sì | sì | sì, se invitato | no | no | no |
 | Vedere costi, prezzi e margini | sì | sì | mai | sì (prezzo, non costi) | sì | no |
@@ -155,7 +155,7 @@ Le regole seguono quelle della Fatturazione: gli importi li vede solo chi vede g
 | Tabella SLA del progetto | sì | sì | no | no | no | no |
 | Report con importi | sì (suoi progetti) | sì | solo giornate e SLA | sì (suoi clienti) | sì | no |
 
-L’abilitazione “vedere le richieste” si concede per profilo come le altre sezioni. Le risorse non registrano richieste: le segnalano al PM o al TL (decisione 4).
+L’abilitazione “vedere le richieste” si concede per profilo come le altre sezioni. Anche le risorse registrano richieste, sui progetti in cui lavorano (decisione 4).
 
 ## Modello dei dati
 
@@ -165,9 +165,9 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 | Campo | Contenuto |
 | --- | --- |
-| numero | `RE-AAAA-NNNN`, dal contatore `contatori` |
+| numero | `CR`, `RE`, `BF` o `AS` + `-AAAA-NNNN`, dal contatore del tipo e dell’anno |
 | progettoId, clienteId | progetto aperto e il suo cliente |
-| tipo | cr, evolutiva, anomalia, assistenza |
+| tipo | cr, evolutiva, bugFixing, assistenza; non cambia dopo la creazione |
 | titolo, descrizione | testo |
 | priorita | bloccante, alta, media, bassa |
 | stato | nuova, inStima, inApprovazione, preventivoInviato, approvata, rifiutata, inLavorazione, inAttesaCliente, risolta, chiusa, annullata |
@@ -180,7 +180,7 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 | approvazione | interna (chi, quando) ed esito del cliente (data, riferimento, motivo) |
 | fatturazione | modo (preventivo, consuntivo, pacchetto, nonFatturata), accordoId |
 | sla | scadenze di presa in carico e risoluzione, minuti sospesi, stato, violataIl |
-| eventi | cambi di stato, tipo e priorità con autore, data e motivo |
+| eventi | cambi di stato e di priorità con autore, data e motivo |
 | link | allegati come indirizzi |
 
 **`slaProgetti`** (nuova): progettoId e, per priorità, le ore di presa in carico e di risoluzione.
@@ -189,8 +189,8 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 - `attivita`: `richiestaId` facoltativo e `fatturabile` (falso per le richieste non fatturate).
 - Piani di fatturazione: condizione di rata `richiestaRisolta` con `richiestaId`; accordo a corpo con `richiestaId`.
-- Parametri: soglia di giornate delle piccole evolutive (5), percentuale “in scadenza” (80%), calendario delle ore lavorative.
-- Contatori: `richieste-AAAA`.
+- Parametri: percentuale “in scadenza” (80%), calendario delle ore lavorative.
+- Contatori: `richieste-TIPO-AAAA`.
 
 ## API e pagine
 
@@ -198,11 +198,10 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 | Metodo e percorso | Uso |
 | --- | --- |
-| `GET /` | elenco con filtri e paginazione |
-| `POST /` | registra una richiesta |
+| `GET /?tipo=` | elenco di una sezione con filtri e paginazione |
+| `POST /` | registra una richiesta del tipo indicato |
 | `GET /:id`, `PATCH /:id` | dettaglio e modifica dei dati |
 | `POST /:id/stato` | passaggio di stato con motivo (presa in carico, risolta, chiusa, annullata, attesa cliente) |
-| `POST /:id/tipo` | cambio di tipo con motivo |
 | `PUT /:id/stima` | salva la stima della CR |
 | `POST /:id/approvazione-interna` | approvazione sotto il margine minimo |
 | `GET /:id/preventivo.docx` | preventivo in Word |
@@ -213,33 +212,33 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 **Pagine:**
 
-- **Richieste** nel menu: elenco con filtri, contatori per stato e badge SLA, pulsante Nuova richiesta.
-- **Pagina della richiesta**: intestazione con numero, tipo, stato, priorità e SLA; schede Dettaglio, Stima e preventivo (solo CR), Lavorazione (attività, risorse, ore, avanzamento), Fatturazione, Storico.
-- **Progetto**: scheda Richieste con l’elenco filtrato e la tabella SLA.
-- **Report delle richieste** con esportazione.
+- **Quattro sezioni nel menu**: Change request, Richieste evolutive, Bug fixing, Assistenza. Ognuna ha il suo elenco con filtri, i contatori per stato e il pulsante Nuova; Assistenza mostra anche il badge SLA.
+- **Pagina della richiesta**: intestazione con numero, stato, priorità e SLA; schede Dettaglio, Stima e preventivo (solo CR), Lavorazione (attività, risorse, ore, avanzamento), Fatturazione, Storico.
+- **Progetto**: scheda Richieste con le richieste dei quattro tipi e la tabella SLA.
+- **Report delle richieste**, su tutti i tipi, con esportazione.
 - **Cruscotto**: riquadro con richieste aperte e ticket in scadenza o violati del proprio perimetro.
 
 ## Decisioni da confermare
 
-Quindici scelte proposte: per ognuna la proposta è quella che si realizza se non indichi diversamente.
+Le quindici decisioni sono state discusse il 21/12/2026: la colonna Responso riporta la risposta, la colonna Decisione cosa si realizza. Resta aperta la 9.
 
-| # | Questione | Proposta |
-| --- | --- | --- |
-| 1 | Numerazione | `RE-AAAA-NNNN` unica per tutta l’azienda, progressiva per anno |
-| 2 | Una sezione o quattro | Una sola sezione Richieste con il campo tipo; percorsi diversi per tipo |
-| 3 | Soglia delle piccole evolutive | 5 giornate (parametro): oltre, ToolPM chiede di trasformarla in CR |
-| 4 | Chi registra | PM, PMSenior, TL del progetto e commerciale del cliente; le risorse no |
-| 5 | Approvazione interna della stima | Il PM manda da solo con margine almeno pari al minimo; sotto serve un PMSenior |
-| 6 | Un’attività per ogni richiesta | Sì, anche per i ticket; le attività da richiesta si possono nascondere nelle pagine del progetto |
-| 7 | Tabella SLA | Per progetto, con valori di partenza modificabili; nessun SLA per i progetti senza assistenza |
-| 8 | Ore lavorative | Lun–ven 9–18, festività del calendario aziendale; uguali per tutti i progetti |
-| 9 | Ore non fatturate negli accordi | Mai incluse, anche negli accordi senza elenco di attività (correzione della Fatturazione) |
-| 10 | Rata del preventivo | Una rata del 100% alla richiesta risolta, modificabile dal PM |
-| 11 | Chiusura | Manuale del PM; Risolta da 30 giorni senza riapertura → proposta di chiusura nell’elenco, non automatica |
-| 12 | Avvisi SLA | Notifica in ToolPM a PM e TL, controllo ogni 15 minuti in orario lavorativo; niente mail |
-| 13 | Cambio di tipo con ore già lavorate | Le ore restano sull’attività; il nuovo modo di fatturazione vale dai mesi non ancora chiusi |
-| 14 | Valore del preventivo nei report commerciali | Le CR approvate contano come ricavo del progetto e compaiono nella previsione di fatturazione |
-| 15 | Allegati | Solo link (cartella condivisa, mail), nessun file caricato in ToolPM |
+| # | Questione | Decisione | Responso |
+| --- | --- | --- | --- |
+| 1 | Numerazione | Numerazione per tipo, progressiva per anno: `CR` change request, `RE` richiesta evolutiva, `BF` bug fixing, `AS` assistenza (prefisso AS proposto) | Preferisco numerazioni differenti in base al tipo rihiesta, quindi i prefissi potrebbero essere “RE” per chiesta evolutiva “CR” per change request “BF” per bug fixing request&#32; |
+| 2 | Una sezione o quattro | Quattro sezioni nel menu, una per tipo, con dati, report e regole comuni | 4 sezioni |
+| 3 | Soglia delle piccole evolutive | Nessuna soglia; il tipo non cambia: una richiesta del tipo sbagliato si chiude e se ne apre una nuova | no, non  mi interessa. Il tipo richiesta nn cambia. Se dovesse accadere che una BF diventa una CR, l’utente chiuderà la prima ed aprirà una nuova segnalzione di tipo CR |
+| 4 | Chi registra | PM, PMSenior, TL del progetto, commerciale del cliente e risorse del progetto | Anche le risorse possono registrarle |
+| 5 | Approvazione interna della stima | Il PM manda da solo con margine almeno pari al minimo; sotto serve un PMSenior | ok |
+| 6 | Un’attività per ogni richiesta | Sì, anche per i ticket; le attività da richiesta si possono nascondere nelle pagine del progetto | ok |
+| 7 | Tabella SLA | Per progetto, con valori di partenza modificabili; nessun SLA per i progetti senza assistenza | ok |
+| 8 | Ore lavorative | Lun–ven 9–18, festività del calendario aziendale; uguali per tutti i progetti | ok |
+| 9 | Ore non fatturate negli accordi | Da confermare: le ore delle richieste non fatturate non entrano mai negli accordi a consuntivo o a pacchetto, anche in quelli senza elenco di attività (correzione della Fatturazione) | Questo punto me lo spieghi meglio? |
+| 10 | Rata del preventivo | L’accordo a corpo della CR nasce senza rate: le scrive il PM; finché non coprono il prezzo, ToolPM lo segnala | non voglio pre impostare la rata con un valore preimpostato |
+| 11 | Chiusura | Manuale del PM; Risolta da 30 giorni senza riapertura → proposta di chiusura nell’elenco, non automatica | ok |
+| 12 | Avvisi SLA | Notifica in ToolPM a PM e TL, controllo ogni 15 minuti in orario lavorativo; un riepilogo giornaliero per mail più avanti | ok. In futuro evetualmente aggiungeremo delle notifiche via mail giornaliere |
+| 13 | Cambio di tipo con ore già lavorate | Non si pone: il tipo non cambia (decisioni 1 e 3) | Non si cambia il tipo una volta creata, vedi punto 1 di questa tabella. |
+| 14 | Valore del preventivo nei report commerciali | Le CR approvate contano come ricavo del progetto e compaiono nella previsione di fatturazione | Si |
+| 15 | Allegati | Solo link (cartella condivisa, mail), nessun file caricato in ToolPM | ok |
 
 ## Fuori perimetro e integrazione futura
 
