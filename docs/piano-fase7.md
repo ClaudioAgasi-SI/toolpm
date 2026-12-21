@@ -1,8 +1,8 @@
 # ToolPM — Piano della fase 7: Richieste evolutive
 
-Piano PROPOSTO il 21/12/2026, da confermare con le scelte tecniche T1–T6. Copia della Claude Doc [ToolPM — Piano della fase 7: Richieste evolutive](https://claude.ai/artifact/JxNHosyatE9StxA4MkR5LR).
+Piano CONFERMATO il 21/12/2026, con le scelte tecniche T1–T6. Copia della Claude Doc [ToolPM — Piano della fase 7: Richieste evolutive](https://claude.ai/artifact/JxNHosyatE9StxA4MkR5LR).
 
-La fase 7 realizza le quattro sezioni Change request, Richieste evolutive, Bug fixing e Assistenza in nove blocchi, da H0 a H8, secondo l’[analisi definitiva del 21/12/2026](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb). Ogni blocco si verifica sul PC prima del successivo.
+La fase 7 realizza le quattro sezioni Change request, Richieste evolutive, Bug fixing e Assistenza in nove blocchi, da H0 a H8, secondo l’[analisi definitiva del 21/12/2026](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb). Ogni blocco si verifica sul PC prima del successivo. Piano e scelte tecniche T1–T6 confermati il 21/12/2026.
 
 ## Avanzamento
 
@@ -90,7 +90,7 @@ I blocchi si fanno in quest’ordine: ognuno usa quello che consegnano i precede
 - Test d’integrazione sui permessi (nessun importo al TL), prova nel browser `e2e/richieste.py` con `backend/scripts/e2e-richieste.mjs`; tutte le prove delle fasi 2–7.
 - Guida `docs/richieste.md`; README, architettura, database, backend e frontend aggiornati; criteri spuntati nel piano.
 
-## Scelte tecniche da confermare
+## Scelte tecniche (confermate il 21/12/2026)
 
 | # | Scelta | Proposta | Perché |
 | --- | --- | --- | --- |
