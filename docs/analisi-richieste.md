@@ -218,7 +218,7 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 - **Report delle richieste**, su tutti i tipi, con esportazione.
 - **Cruscotto**: riquadro con richieste aperte e ticket in scadenza o violati del proprio perimetro.
 
-## Decisioni da confermare
+## Decisioni
 
 Le quindici decisioni sono state discusse il 21/12/2026: la colonna Responso riporta la risposta, la colonna Decisione cosa si realizza. Tutte confermate.
 
