@@ -4,6 +4,8 @@
  *     controller con i controlli, permesso delle sezioni in /api/auth/me.
  * H1: registrazione con numero per tipo, chi registra (anche le risorse del progetto), elenchi con visibilità,
  *     filtri e contatori, pagina, modifica con versione, storico.
+ * H2: passaggi di stato per tipo e per profilo, presa in carico che crea l'attività del progetto, risorse e stima,
+ *     chiusura e riapertura dell'attività, ore consuntivate, attività bloccata nelle Anagrafiche.
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -306,6 +308,119 @@ describe.skipIf(!URI_BASE)('Richieste evolutive (fase 7) con MongoDB vero', () =
       // Dallo Storico generale l'etichetta è "numero · titolo".
       const generale = (await api().get('/api/consuntivazione/storico?collezione=richieste').set('Cookie', cookie.carlo)).body.voci as { documento: string }[];
       expect(generale[0].documento).toMatch(/^BF-\d{4}-0001 · Richiesta bf$/);
+    });
+  });
+
+  describe('H2 — ciclo di vita e lavorazione', () => {
+    let port: string;
+    const post = (chi: string, path: string, body: object = {}) => api().post(`/api/richieste${path}`).set('Cookie', cookie[chi]).send(body);
+    const get = (chi: string, path: string) => api().get(`/api/richieste${path}`).set('Cookie', cookie[chi]);
+    const nuova = async (chi: string, tipo: string) =>
+      (await post(chi, '', { tipo, progettoId: port, titolo: `Lavoro ${tipo}`, priorita: 'media', origine: 'telefono' })).body as { _id: string; numero: string };
+
+    beforeAll(async () => {
+      port = String((await db.collection('progetti').findOne({ codice: 'PORT' }))!._id);
+    });
+
+    it('BF: presa in carico con risorse e stima crea l\'attività; risolta, riaperta, chiusa', async () => {
+      const bf = await nuova('tito', 'bugFixing');
+      const r0 = (await get('tito', `/${bf._id}`)).body;
+      expect(r0.azioni).toEqual(['prendiInCarico', 'annulla']);
+      expect((await get('rita', `/${bf._id}`)).status).toBe(404);
+
+      const az = (chi: string, azione: string, body: object = {}) => post(chi, `/${bf._id}/azioni/${azione}`, body);
+      expect((await az('tito', 'prendiInCarico', { assegnatariIds: [] })).status).toBe(400);
+      expect((await az('rita', 'prendiInCarico', { assegnatariIds: [String(risorsa.rita)] })).status).toBe(404);
+      expect((await az('cora', 'prendiInCarico', { assegnatariIds: [String(risorsa.rita)] })).status).toBe(403);
+      expect((await az('tito', 'risolta')).status).toBe(409);
+      const presa = await az('tito', 'prendiInCarico', { assegnatariIds: [String(risorsa.rita)], stimaGiorni: 1.5, previstaIl: '2030-01-10' });
+      expect(presa.status).toBe(200);
+      expect(presa.body).toMatchObject({ stato: 'inLavorazione', stimaGiorni: 1.5, assegnati: [{ nome: 'RITA rita' }], azioni: ['risolta', 'annulla'] });
+      expect(presa.body.lavorazione).toMatchObject({ attivita: { codice: bf.numero, stato: 'attiva', stimaGiorni: 1.5 }, giornate: 0 });
+      const att = await db.collection('attivita').findOne({ _id: new mongoose.Types.ObjectId(String(presa.body.attivitaId)) });
+      expect(att).toMatchObject({ codice: bf.numero, descrizione: 'Lavoro bugFixing', stato: 'attiva', stimaGiorni: 1.5, richiestaId: new mongoose.Types.ObjectId(bf._id) });
+      expect(att!.risorseAssegnateIds.map(String)).toEqual([String(risorsa.rita)]);
+      // Assegnata, rita ora la vede.
+      expect((await get('rita', `/${bf._id}`)).status).toBe(200);
+
+      // Ore consuntivate sull'attività: giornate a tutti, costo solo a chi vede gli euro.
+      await db.collection('consuntivi').insertOne(
+        { risorsaId: risorsa.rita, data: new Date('2030-01-02'), righe: [{ _id: new mongoose.Types.ObjectId(), progettoId: att!.progettoId, attivitaId: att!._id, minuti: 240, stato: 'approvata', costoCentesimi: 12000 }, { _id: new mongoose.Types.ObjectId(), progettoId: att!.progettoId, attivitaId: att!._id, minuti: 480, stato: 'inviata', costoCentesimi: null }] },
+        { bypassDocumentValidation: true },
+      );
+      expect((await get('paola', `/${bf._id}`)).body.lavorazione).toMatchObject({ giornate: 1.5, giornateApprovate: 0.5, costoCentesimi: 12000 });
+      expect((await get('tito', `/${bf._id}`)).body.lavorazione.costoCentesimi).toBeUndefined();
+
+      // Il titolo passa all'attività; nelle Anagrafiche descrizione, stato e risorse non si cambiano.
+      const v = (await get('tito', `/${bf._id}`)).body.versione;
+      await api().patch(`/api/richieste/${bf._id}`).set('Cookie', cookie.tito).send({ versione: v, titolo: 'Lavoro BF rinominato' });
+      expect((await db.collection('attivita').findOne({ _id: att!._id }))!.descrizione).toBe('Lavoro BF rinominato');
+      const anag = (path: string, body: object, metodo: 'put' | 'patch' = 'put') =>
+        api()[metodo](`/api/comuni/progetti/${port}/attivita/${String(att!._id)}${path}`).set('Cookie', cookie.sara).send(body);
+      expect((await anag('', { stato: 'chiusa' })).status).toBe(409);
+      expect((await anag('', { descrizione: 'Altro' })).status).toBe(409);
+      expect((await anag('/risorse', { risorseAssegnateIds: [] })).status).toBe(409);
+
+      // Risorse e stima dopo la presa in carico: aggiornano anche l'attività.
+      const lav = await api().patch(`/api/richieste/${bf._id}/lavorazione`).set('Cookie', cookie.tito).send({ assegnatariIds: [String(risorsa.rita), String(risorsa.ugo)], stimaGiorni: 3 });
+      expect(lav.status).toBe(200);
+      const att2 = await db.collection('attivita').findOne({ _id: att!._id });
+      expect(att2!.stimaGiorni).toBe(3);
+      expect(att2!.risorseAssegnateIds).toHaveLength(2);
+      expect((await api().patch(`/api/richieste/${bf._id}/lavorazione`).set('Cookie', cookie.cora).send({ stimaGiorni: 4 })).status).toBe(403);
+
+      expect((await az('tito', 'risolta')).body).toMatchObject({ stato: 'risolta', azioni: ['riapri', 'annulla'] });
+      expect((await get('paola', `/${bf._id}`)).body.azioni).toEqual(['riapri', 'chiudi', 'annulla']);
+      expect((await az('tito', 'chiudi')).status).toBe(403);
+      expect((await az('tito', 'riapri')).status).toBe(400);
+      expect((await az('tito', 'riapri', { motivo: 'Il cliente vede ancora il totale sbagliato' })).body.stato).toBe('inLavorazione');
+      await az('tito', 'risolta');
+      const chiusa = await az('paola', 'chiudi', { motivo: 'Confermato dal cliente' });
+      expect(chiusa.body).toMatchObject({ stato: 'chiusa', azioni: [], chiusura: { motivo: 'Confermato dal cliente' }, permessi: { modifica: false, lavorazione: false } });
+      expect((await db.collection('attivita').findOne({ _id: att!._id }))!.stato).toBe('chiusa');
+
+      const storico = (await get('paola', `/${bf._id}/storico`)).body as { operazione: string }[];
+      expect(storico.map((x) => x.operazione)).toEqual([
+        'richiesta: chiudi',
+        'richiesta: risolta',
+        'richiesta: riapri',
+        'richiesta: risolta',
+        'richiesta: lavorazione',
+        'modifica',
+        'richiesta: prendiInCarico',
+        'creazione',
+      ]);
+      const r = await db.collection('richieste').findOne({ _id: new mongoose.Types.ObjectId(bf._id) });
+      expect((r!.eventi as { tipo: string }[]).map((e) => e.tipo)).toEqual(['creazione', 'prendiInCarico', 'risolta', 'riapri', 'risolta', 'chiudi']);
+    });
+
+    it('assistenza attende il cliente; CR passa dalla stima; annullare chiude l\'attività', async () => {
+      const as = await nuova('paola', 'assistenza');
+      const az = (id: string, azione: string, body: object = {}) => post('paola', `/${id}/azioni/${azione}`, body);
+      await az(as._id, 'prendiInCarico', { assegnatariIds: [String(risorsa.tito)] });
+      expect((await az(as._id, 'attesaCliente', { motivo: 'Servono i log' })).body.azioni).toEqual(['ripresa', 'annulla']);
+      expect((await az(as._id, 'ripresa')).body.stato).toBe('inLavorazione');
+      expect((await az(as._id, 'annulla')).status).toBe(400);
+      const annullata = await az(as._id, 'annulla', { motivo: 'Doppione di un altro ticket' });
+      expect(annullata.body).toMatchObject({ stato: 'annullata', annullamento: { motivo: 'Doppione di un altro ticket' } });
+      expect((await db.collection('attivita').findOne({ _id: new mongoose.Types.ObjectId(String(annullata.body.attivitaId)) }))!.stato).toBe('chiusa');
+
+      const cr = await nuova('paola', 'cr');
+      expect((await az(cr._id, 'prendiInCarico', { assegnatariIds: [String(risorsa.tito)] })).status).toBe(409);
+      expect((await az(cr._id, 'avviaStima')).body.stato).toBe('inStima');
+      expect((await az(as._id, 'sospendi')).status).toBe(400);
+    });
+
+    it('propone la chiusura delle risolte da più di 30 giorni', async () => {
+      const re = await nuova('paola', 'evolutiva');
+      await post('paola', `/${re._id}/azioni/prendiInCarico`, { assegnatariIds: [String(risorsa.rita)] });
+      await post('paola', `/${re._id}/azioni/risolta`);
+      expect((await get('paola', `/${re._id}`)).body.daChiudere).toBe(false);
+      await db.collection('richieste').updateOne({ _id: new mongoose.Types.ObjectId(re._id) }, { $set: { risoltaIl: new Date(Date.now() - 31 * 86_400_000) } });
+      expect((await get('paola', `/${re._id}`)).body.daChiudere).toBe(true);
+      const riga = ((await get('paola', '?tipo=re&stato=risolta')).body.righe as { numero: string; daChiudere: boolean }[]).find((x) => x.numero === re.numero);
+      expect(riga!.daChiudere).toBe(true);
+      expect(((await get('paola', '/risorse')).body as { nome: string }[]).map((x) => x.nome)).toContain('RITA rita');
     });
   });
 });

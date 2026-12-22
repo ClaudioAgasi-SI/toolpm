@@ -58,6 +58,33 @@ export interface LinkRichiesta {
   descrizione: string | null;
 }
 
+export type Azione = 'avviaStima' | 'prendiInCarico' | 'attesaCliente' | 'ripresa' | 'risolta' | 'riapri' | 'chiudi' | 'annulla';
+
+/** Pulsanti dei passaggi di stato (H2) e se chiedono il motivo. */
+export const AZIONI: Record<Azione, { nome: string; motivo: 'obbligatorio' | 'facoltativo' | 'no'; spiegazione: string }> = {
+  avviaStima: { nome: 'Avvia la stima', motivo: 'no', spiegazione: 'La change request passa in stima: la stima e il preventivo arrivano con il prossimo rilascio.' },
+  prendiInCarico: { nome: 'Prendi in carico', motivo: 'no', spiegazione: 'Nasce l\'attività del progetto con il numero della richiesta: le risorse scelte ci consuntivano le ore.' },
+  attesaCliente: { nome: 'In attesa del cliente', motivo: 'facoltativo', spiegazione: 'Si aspetta una risposta del cliente.' },
+  ripresa: { nome: 'Riprendi', motivo: 'no', spiegazione: 'Il cliente ha risposto: si torna a lavorare.' },
+  risolta: { nome: 'Segna risolta', motivo: 'facoltativo', spiegazione: 'Il lavoro è consegnato: il cliente lo verifica.' },
+  riapri: { nome: 'Riapri', motivo: 'obbligatorio', spiegazione: 'Il cliente segnala che non va: la richiesta e la sua attività tornano in lavorazione.' },
+  chiudi: { nome: 'Chiudi', motivo: 'facoltativo', spiegazione: 'Il cliente ha confermato: la richiesta e la sua attività si chiudono.' },
+  annulla: { nome: 'Annulla', motivo: 'obbligatorio', spiegazione: 'La richiesta non si fa (o è del tipo sbagliato: si registra una nuova richiesta del tipo giusto).' },
+};
+
+export interface Lavorazione {
+  attivita: { _id: string; codice: string; stato: 'attiva' | 'chiusa'; stimaGiorni: number | null; percentualeCompletamento: number };
+  giornate: number;
+  giornateApprovate: number;
+  /** Solo a chi vede gli euro. */
+  costoCentesimi?: number;
+}
+
+export interface RisorsaDaAssegnare {
+  _id: string;
+  nome: string;
+}
+
 export interface RigaRichiesta {
   _id: string;
   numero: string;
@@ -71,6 +98,7 @@ export interface RigaRichiesta {
   ricevutaIl: string;
   desiderataIl: string | null;
   assegnati: string[];
+  daChiudere: boolean;
 }
 
 export interface ElencoRichieste {
@@ -107,13 +135,20 @@ export interface Richiesta {
   previstaIl: string | null;
   assegnati: { _id: string; nome: string }[];
   attivitaId: string | null;
+  stimaGiorni: number | null;
+  risoltaIl: string | null;
+  chiusura: { da: string; il: string; motivo: string | null } | null;
+  annullamento: { da: string; il: string; motivo: string | null } | null;
+  daChiudere: boolean;
+  lavorazione: Lavorazione | null;
+  azioni: Azione[];
   link: LinkRichiesta[];
   progetto: { _id: string; codice: string; titolo: string };
   cliente: { _id: string; nome: string | null } | null;
   autore: string | null;
   creatoIl: string | null;
   versione: number;
-  permessi: { modifica: boolean; gestisce: boolean; chiude: boolean; vedeEuro: boolean };
+  permessi: { modifica: boolean; gestisce: boolean; chiude: boolean; vedeEuro: boolean; lavorazione: boolean };
 }
 
 /** Dati del modulo di una richiesta, come li manda il frontend (date AAAA-MM-GG). */
@@ -136,6 +171,11 @@ export interface VoceStoricoRichiesta {
   dopo: unknown;
   motivazione: string | null;
 }
+
+/** Giornate con la virgola: 1,5. */
+export const giornate = (g: number | null | undefined) => (g === null || g === undefined ? '—' : g.toLocaleString('it-IT', { maximumFractionDigits: 2 }));
+
+export const euro = (centesimi: number) => (centesimi / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 
 /** "2027-01-08T00:00:00.000Z" → "08/01/2027" (date senza fuso). */
 export const dataBreve = (iso: string | null | undefined) =>

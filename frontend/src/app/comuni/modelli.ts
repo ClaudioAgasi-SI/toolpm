@@ -92,6 +92,8 @@ export interface Attivita extends Tracciamento {
   stimaGiorni?: number | null;
   percentualeCompletamento: number;
   risorseAssegnateIds: string[];
+  /** Richiesta da cui è nata (fase 7): descrizione, stato e risorse si cambiano dalla richiesta. */
+  richiestaId?: string | null;
 }
 
 export interface Avanzamento {

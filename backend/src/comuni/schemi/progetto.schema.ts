@@ -165,6 +165,10 @@ export class Attivita {
   @ApiProperty({ type: [String], example: ['6ae88b192fcc045f0ca48409'] })
   @Prop({ type: [mongoose.Schema.Types.ObjectId], ref: 'Risorsa', default: [] })
   risorseAssegnateIds: mongoose.Types.ObjectId[];
+
+  @ApiPropertyOptional({ description: 'Richiesta da cui è nata (fase 7, H2): codice, descrizione, stato e risorse si cambiano dalla richiesta' })
+  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Richiesta' })
+  richiestaId?: mongoose.Types.ObjectId;
 }
 export const AttivitaSchema = SchemaFactory.createForClass(Attivita);
 AttivitaSchema.index({ progettoId: 1, codice: 1 }, { unique: true });

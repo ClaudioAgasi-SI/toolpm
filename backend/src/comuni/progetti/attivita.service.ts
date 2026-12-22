@@ -90,6 +90,10 @@ export class AttivitaService {
       if (presente(c, vietato)) throw new BadRequestException(`${vietato}: non modificabile con questa API`);
     }
     if (presente(c, 'codice') && c.codice !== a.codice) throw new ConflictException('Il codice dell\'attività non si può modificare');
+    // Attività nata da una richiesta (fase 7, T6): descrizione e stato seguono la richiesta.
+    if (a.richiestaId && ((presente(c, 'descrizione') && c.descrizione !== a.descrizione) || (presente(c, 'stato') && c.stato !== a.stato))) {
+      throw new ConflictException(`L'attività nasce dalla richiesta ${a.codice}: titolo e stato si cambiano dalla richiesta`);
+    }
     const $set: Record<string, unknown> = {};
     const $unset: Record<string, 1> = {};
     if (presente(c, 'descrizione')) $set.descrizione = testo(c.descrizione, 'descrizione', { obbligatorio: true, max: 500 });
@@ -116,6 +120,7 @@ export class AttivitaService {
   async impostaRisorse(utente: UtenteAutenticato, progettoId: string, id: string, body: unknown) {
     const { p, a } = await this.carica(progettoId, id);
     this.permessi.verifica(utente, this.permessi.puoGestireAttivita(utente, p), 'assegnare le risorse all\'attività');
+    if (a.richiestaId) throw new ConflictException(`L'attività nasce dalla richiesta ${a.codice}: le risorse si assegnano dalla richiesta`);
     const ids = elencoObjectId(corpo(body).risorseAssegnateIds, 'risorseAssegnateIds');
     if ((await this.risorse.countDocuments({ _id: { $in: ids } }).exec()) !== ids.length) {
       throw new NotFoundException('risorseAssegnateIds: una o più risorse inesistenti');

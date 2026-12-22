@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permesso, type UtenteAutenticato, UtenteRichiesta } from '../auth/decoratori.js';
 import { RichiesteService } from './richieste.service.js';
@@ -28,6 +28,13 @@ export class RichiesteController {
   @ApiOperation({ summary: 'Progetti aperti su cui chi legge può registrare richieste (decisione 4)' })
   progetti(@UtenteRichiesta() u: UtenteAutenticato) {
     return this.service.progettiRegistrabili(u);
+  }
+
+  @Get('risorse')
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Risorse attive da assegnare a una richiesta (presa in carico)' })
+  risorse() {
+    return this.service.risorse();
   }
 
   @Post()
@@ -80,5 +87,27 @@ export class RichiesteController {
   @ApiOperation({ summary: 'Storico delle modifiche della richiesta, dalla più recente' })
   storico(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string) {
     return this.service.storico(u, id);
+  }
+
+  @Post(':id/azioni/:azione')
+  @HttpCode(200)
+  @Permesso('vedereRichieste')
+  @ApiOperation({
+    summary: 'Passaggio di stato della richiesta',
+    description:
+      'azione: avviaStima (solo CR), prendiInCarico (con assegnatariIds, stimaGiorni e previstaIl facoltativi: crea l\'attività del progetto), attesaCliente e ripresa (solo assistenza), risolta, riapri (motivo obbligatorio), chiudi (PM e PMSenior; chiude l\'attività), annulla (motivo obbligatorio). 409 se il passaggio non è possibile dallo stato attuale.',
+  })
+  @ApiBody({ schema: { example: { assegnatariIds: ['6740a1c2e1f0a1b2c3d4e201'], stimaGiorni: 2.5, previstaIl: '2027-01-20' } } })
+  @ApiConflictResponse({ description: 'Passaggio non possibile dallo stato attuale' })
+  passaggio(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Param('azione') azione: string, @Body() body: unknown) {
+    return this.service.passaggio(u, id, azione, body ?? {});
+  }
+
+  @Patch(':id/lavorazione')
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Risorse assegnate, stima in giornate e data prevista (aggiorna anche l\'attività del progetto)' })
+  @ApiBody({ schema: { example: { assegnatariIds: ['6740a1c2e1f0a1b2c3d4e201'], stimaGiorni: 3, previstaIl: null } } })
+  lavorazione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.lavorazione(u, id, body);
   }
 }

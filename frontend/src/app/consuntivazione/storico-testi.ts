@@ -41,6 +41,16 @@ export const NOMI_OPERAZIONE: Record<string, string> = {
   'stato: inviato': 'SAL inviato al cliente',
   'stato: approvato': 'SAL approvato dal cliente',
   'stato: contestato': 'SAL contestato dal cliente',
+  // Richieste (fase 7, H2)
+  'richiesta: avviaStima': 'Stima avviata',
+  'richiesta: prendiInCarico': 'Presa in carico',
+  'richiesta: attesaCliente': 'In attesa del cliente',
+  'richiesta: ripresa': 'Ripresa',
+  'richiesta: risolta': 'Risolta',
+  'richiesta: riapri': 'Riaperta',
+  'richiesta: chiudi': 'Chiusa',
+  'richiesta: annulla': 'Annullata',
+  'richiesta: lavorazione': 'Risorse e stima',
 };
 
 /** Nomi delle collection dello storico. */
@@ -74,6 +84,13 @@ const STATI_OFFERTA: Record<string, string> = {
   bozza: 'In bozza',
   confermato: 'Confermato',
   prevista: 'Prevista',
+  // Richieste (fase 7)
+  nuova: 'Nuova',
+  inStima: 'In stima',
+  inLavorazione: 'In lavorazione',
+  inAttesaCliente: 'In attesa del cliente',
+  risolta: 'Risolta',
+  chiusa: 'Chiusa',
 };
 
 /** Tipi delle richieste (fase 7). */
@@ -131,6 +148,10 @@ const NOMI_CAMPO: Record<string, string> = {
   desiderataIl: 'desiderata per il',
   link: 'link',
   progetto: 'progetto',
+  assegnatariIds: 'risorse assegnate',
+  stimaGiorni: 'stima (gg)',
+  previstaIl: 'prevista per il',
+  richiesta: 'richiesta',
 };
 
 const NASCOSTI = new Set(['_id', 'tariffaId', 'progettoId', 'attivitaId', 'fonte', 'ruoloId', 'risorsaId', 'tipologiaId', 'clienteId']);

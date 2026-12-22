@@ -2,10 +2,13 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import mongoose, { type Connection, type Model } from 'mongoose';
 import { corpo, idRotta, numero, objectId } from '../comuni/validazione.js';
+import { Attivita } from '../comuni/schemi/progetto.schema.js';
 import { AuditService, differenze } from '../infrastruttura/audit.service.js';
 import { utenteCorrente } from '../infrastruttura/contesto-utente.js';
+import { ParametriService } from '../infrastruttura/parametri.service.js';
 import type { Soggetto } from '../permessi/regole.js';
 import { AccessoRichiesteService, type PermessiRichieste, type ProgettoRichieste } from './accesso-richieste.service.js';
+import { type Azione, azioniPossibili, controllaPassaggio, daChiudere, leggiAzione, leggiLavorazione } from './ciclo.js';
 import {
   chiaveContatore,
   leggiFiltri,
@@ -23,6 +26,18 @@ type Id = mongoose.Types.ObjectId;
 
 const conflitto = () => new ConflictException('La richiesta è stata modificata da qualcun altro: ricarica e riprova');
 
+/** Parametro "richieste" (migrazione 013). */
+interface ParametroRichieste {
+  sogliaScadenzaPercento: number;
+  giorniPropostaChiusura: number;
+  oraInizio: number;
+  oraFine: number;
+}
+const PARAMETRO_BASE: ParametroRichieste = { sogliaScadenzaPercento: 80, giorniPropostaChiusura: 30, oraInizio: 9, oraFine: 18 };
+
+/** Stati in cui si lavora: si possono cambiare risorse, stima e data prevista della lavorazione. */
+const STATI_LAVORAZIONE: readonly StatoRichiesta[] = ['nuova', 'inStima', 'inApprovazione', 'preventivoInviato', 'approvata', 'inLavorazione', 'inAttesaCliente', 'risolta'];
+
 /**
  * Richieste (fase 7, blocco H1): registrazione con numero per tipo, elenchi delle quattro sezioni, pagina della
  * richiesta, modifica dei dati, storico. Ciclo di vita e attività (H2), stima (H3), fatturazione (H4) e SLA (H5)
@@ -32,9 +47,11 @@ const conflitto = () => new ConflictException('La richiesta è stata modificata 
 export class RichiesteService {
   constructor(
     @InjectModel(Richiesta.name) private readonly richieste: Model<Richiesta>,
+    @InjectModel(Attivita.name) private readonly attivita: Model<Attivita>,
     @InjectConnection() private readonly connection: Connection,
     private readonly accesso: AccessoRichiesteService,
     private readonly audit: AuditService,
+    private readonly parametri: ParametriService,
   ) {}
 
   /** Progetti aperti su cui chi legge può registrare richieste, per il modulo "Nuova richiesta". */
@@ -96,7 +113,7 @@ export class RichiesteService {
     const unisci = (q: Record<string, unknown>) => (visibilita ? { $and: [visibilita, q] } : q);
     const senzaStato = { ...campi };
     delete senzaStato.stato;
-    const [totale, righe, perStato, registrabili] = await Promise.all([
+    const [totale, righe, perStato, registrabili, par] = await Promise.all([
       this.richieste.countDocuments(unisci(campi)).exec(),
       this.richieste
         .find(unisci(campi))
@@ -107,7 +124,9 @@ export class RichiesteService {
         .exec(),
       this.richieste.aggregate<{ _id: StatoRichiesta; n: number }>([{ $match: unisci(senzaStato) }, { $group: { _id: '$stato', n: { $sum: 1 } } }]).exec(),
       this.accesso.progettiRegistrabili(s),
+      this.parametri.leggi<ParametroRichieste>('richieste', PARAMETRO_BASE),
     ]);
+    const oggi = new Date();
     const contatori = Object.fromEntries(STATI.map((st) => [st, 0])) as Record<StatoRichiesta, number>;
     for (const x of perStato) contatori[x._id] = x.n;
     const [progetti, clienti, risorse] = await Promise.all([
@@ -129,6 +148,7 @@ export class RichiesteService {
         ricevutaIl: r.ricevutaIl,
         desiderataIl: r.desiderataIl ?? null,
         assegnati: (r.assegnatariIds ?? []).map((a) => risorse.get(String(a)) ?? '?'),
+        daChiudere: daChiudere(r.stato, r.risoltaIl, oggi, par.giorniPropostaChiusura),
       })),
       totale,
       pagina: f.pagina,
@@ -142,10 +162,12 @@ export class RichiesteService {
   /** Pagina della richiesta: dati, progetto, nomi e permessi di chi legge. */
   async dettaglio(s: Soggetto, id: string) {
     const { r, progetto, permessi } = await this.trova(s, id);
-    const [clienti, risorse, autore] = await Promise.all([
+    const [clienti, risorse, autore, lavorazione, par] = await Promise.all([
       this.nomiClienti([r.clienteId]),
       this.nomiRisorse(r.assegnatariIds ?? []),
       this.nomiUtenti(r.autoreId ? [String(r.autoreId)] : []),
+      this.lavorazioneDi(r, permessi.vedeEuro),
+      this.parametri.leggi<ParametroRichieste>('richieste', PARAMETRO_BASE),
     ]);
     return {
       _id: r._id,
@@ -164,13 +186,203 @@ export class RichiesteService {
       previstaIl: r.previstaIl ?? null,
       assegnati: (r.assegnatariIds ?? []).map((a) => ({ _id: a, nome: risorse.get(String(a)) ?? '?' })),
       attivitaId: r.attivitaId ?? null,
+      stimaGiorni: r.stimaGiorni ?? null,
+      risoltaIl: r.risoltaIl ?? null,
+      chiusura: r.chiusura ?? null,
+      annullamento: r.annullamento ?? null,
+      daChiudere: daChiudere(r.stato, r.risoltaIl, new Date(), par.giorniPropostaChiusura),
+      lavorazione,
       link: r.link ?? [],
       progetto: { _id: progetto._id, codice: progetto.codice, titolo: progetto.titolo },
       cliente: r.clienteId ? { _id: r.clienteId, nome: clienti.get(String(r.clienteId)) ?? null } : null,
       autore: r.autoreId ? (autore.get(String(r.autoreId)) ?? null) : null,
       creatoIl: r.creatoIl ?? null,
       versione: r.versione,
-      permessi: { modifica: this.puoModificare(s, r, permessi), gestisce: permessi.gestisce, chiude: permessi.chiude, vedeEuro: permessi.vedeEuro },
+      azioni: azioniPossibili(r.tipo, r.stato, permessi),
+      permessi: {
+        modifica: this.puoModificare(s, r, permessi),
+        gestisce: permessi.gestisce,
+        chiude: permessi.chiude,
+        vedeEuro: permessi.vedeEuro,
+        lavorazione: permessi.gestisce && STATI_LAVORAZIONE.includes(r.stato),
+      },
+    };
+  }
+
+  /**
+   * Passaggio di stato (H2). La presa in carico crea l'attività del progetto (codice = numero, descrizione =
+   * titolo) con risorse e stima; chiusura e annullamento la chiudono, la riapertura la riapre. Tutto nella stessa
+   * transazione (scelta tecnica T6), con l'evento sulla richiesta e la voce nello Storico.
+   */
+  async passaggio(s: Soggetto, id: string, nomeAzione: string, body: unknown) {
+    const azione: Azione = leggiAzione(nomeAzione);
+    const { r, progetto, permessi } = await this.trova(s, id);
+    if (!azioniPossibili(r.tipo, r.stato, { gestisce: true, chiude: true }).includes(azione)) {
+      // Stato sbagliato: 409 con la spiegazione (prima dei permessi, così il messaggio dice il vero motivo).
+      controllaPassaggio(azione, r.tipo, r.stato, body);
+    }
+    if (!azioniPossibili(r.tipo, r.stato, permessi).includes(azione)) {
+      throw new ForbiddenException(azione === 'chiudi' ? 'La richiesta la chiudono il PM del progetto e i PMSenior' : 'Non puoi cambiare lo stato di questa richiesta');
+    }
+    const { a, motivo } = controllaPassaggio(azione, r.tipo, r.stato, body);
+    const ora = new Date();
+    const chi = utenteCorrente();
+    const $set: Record<string, unknown> = { stato: a };
+    let lavorazione: ReturnType<typeof leggiLavorazione> | null = null;
+    if (azione === 'prendiInCarico') {
+      lavorazione = leggiLavorazione(body, false);
+      await this.controllaRisorse(lavorazione.assegnatariIds!);
+      $set.assegnatariIds = lavorazione.assegnatariIds;
+      $set.stimaGiorni = lavorazione.stimaGiorni ?? r.stimaGiorni ?? null;
+      if (lavorazione.previstaIl !== undefined) $set.previstaIl = lavorazione.previstaIl;
+    }
+    if (azione === 'risolta') $set.risoltaIl = ora;
+    if (azione === 'riapri') $set.risoltaIl = null;
+    if (azione === 'chiudi') $set.chiusura = { da: chi, il: ora, motivo };
+    if (azione === 'annulla') $set.annullamento = { da: chi, il: ora, motivo };
+    await this.connection.transaction(async (session) => {
+      if (azione === 'prendiInCarico') {
+        if (r.attivitaId) {
+          await this.attivita
+            .updateOne({ _id: r.attivitaId }, { $set: { stato: 'attiva', risorseAssegnateIds: $set.assegnatariIds, stimaGiorni: $set.stimaGiorni ?? undefined } }, { session })
+            .exec();
+        } else {
+          const oggi = new Date(Date.UTC(ora.getFullYear(), ora.getMonth(), ora.getDate()));
+          const [att] = await this.attivita.create(
+            [
+              {
+                progettoId: progetto._id,
+                codice: r.numero,
+                descrizione: r.titolo.slice(0, 500),
+                dataInizio: oggi,
+                stato: 'attiva' as const,
+                ...($set.stimaGiorni ? { stimaGiorni: $set.stimaGiorni as number } : {}),
+                percentualeCompletamento: 0,
+                risorseAssegnateIds: $set.assegnatariIds as Id[],
+                richiestaId: r._id,
+              },
+            ],
+            { session },
+          );
+          $set.attivitaId = att._id;
+          await this.audit.registra(
+            { collezione: 'attivita', documentoId: att._id, operazione: 'creazione', dopo: { codice: att.codice, descrizione: att.descrizione, richiesta: r.numero } },
+            session,
+          );
+        }
+      }
+      const statoAttivita = azione === 'chiudi' || azione === 'annulla' ? 'chiusa' : azione === 'riapri' ? 'attiva' : null;
+      if (statoAttivita && r.attivitaId) {
+        await this.attivita.updateOne({ _id: r.attivitaId }, { $set: { stato: statoAttivita } }, { session }).exec();
+        await this.audit.registra(
+          { collezione: 'attivita', documentoId: r.attivitaId, operazione: 'stato', prima: { stato: statoAttivita === 'chiusa' ? 'attiva' : 'chiusa' }, dopo: { stato: statoAttivita, richiesta: r.numero } },
+          session,
+        );
+      }
+      const evento = { tipo: azione, daStato: r.stato, aStato: a, ...(motivo ? { motivo } : {}), da: chi, il: ora };
+      const dopo = await this.richieste
+        .findOneAndUpdate({ _id: r._id, stato: r.stato }, { $set, $push: { eventi: evento }, $inc: { versione: 1 } }, { returnDocument: 'after', session })
+        .lean()
+        .exec();
+      if (!dopo) throw conflitto();
+      await this.audit.registra(
+        {
+          collezione: 'richieste',
+          documentoId: r._id,
+          operazione: `richiesta: ${azione}`,
+          prima: { stato: r.stato },
+          dopo: { stato: a, ...(lavorazione ? { assegnatariIds: lavorazione.assegnatariIds, stimaGiorni: $set.stimaGiorni } : {}) },
+          ...(motivo ? { motivazione: motivo } : {}),
+        },
+        session,
+      );
+    });
+    return this.dettaglio(s, id);
+  }
+
+  /**
+   * Risorse, stima e data prevista della lavorazione (H2), finché la richiesta non è chiusa: aggiorna anche
+   * l'attività del progetto, se c'è già.
+   */
+  async lavorazione(s: Soggetto, id: string, body: unknown) {
+    const { r, permessi } = await this.trova(s, id);
+    if (!permessi.gestisce) throw new ForbiddenException('Risorse e stima le cambiano TL, PM e PMSenior del progetto');
+    if (!STATI_LAVORAZIONE.includes(r.stato)) throw new ConflictException('La richiesta è chiusa: risorse e stima non si cambiano più');
+    const d = leggiLavorazione(body, true);
+    if (!Object.keys(d).length) throw new BadRequestException('Nessun dato da modificare');
+    if (d.assegnatariIds) await this.controllaRisorse(d.assegnatariIds);
+    if (d.assegnatariIds && !r.attivitaId && r.stato !== 'inLavorazione') {
+      // Prima della presa in carico le risorse si scelgono con "Prendi in carico".
+      throw new ConflictException('Le risorse si assegnano con la presa in carico');
+    }
+    const $set = d as Record<string, unknown>;
+    await this.connection.transaction(async (session) => {
+      const dopo = await this.richieste.findOneAndUpdate({ _id: r._id, stato: r.stato }, { $set, $inc: { versione: 1 } }, { returnDocument: 'after', session }).lean().exec();
+      if (!dopo) throw conflitto();
+      if (r.attivitaId) {
+        const att: Record<string, unknown> = {};
+        const togli: Record<string, 1> = {};
+        if (d.assegnatariIds) att.risorseAssegnateIds = d.assegnatariIds;
+        if (d.stimaGiorni !== undefined) {
+          if (d.stimaGiorni === null) togli.stimaGiorni = 1;
+          else att.stimaGiorni = d.stimaGiorni;
+        }
+        if (Object.keys(att).length || Object.keys(togli).length) {
+          await this.attivita.updateOne({ _id: r.attivitaId }, { ...(Object.keys(att).length ? { $set: att } : {}), ...(Object.keys(togli).length ? { $unset: togli } : {}) }, { session }).exec();
+        }
+      }
+      const diff = differenze(r, $set);
+      if (diff) await this.audit.registra({ collezione: 'richieste', documentoId: r._id, operazione: 'richiesta: lavorazione', ...diff }, session);
+    });
+    return this.dettaglio(s, id);
+  }
+
+  /** Risorse attive da assegnare alle richieste, per i moduli. */
+  async risorse() {
+    const elenco = await this.connection
+      .collection<{ _id: Id; nome: string; cognome: string }>('risorse')
+      .find({ attiva: { $ne: false } }, { projection: { nome: 1, cognome: 1 } })
+      .sort({ cognome: 1, nome: 1 })
+      .toArray();
+    return elenco.map((r) => ({ _id: r._id, nome: `${r.cognome} ${r.nome}`.trim() }));
+  }
+
+  private async controllaRisorse(ids: Id[]) {
+    const n = await this.connection.collection('risorse').countDocuments({ _id: { $in: ids } });
+    if (n !== ids.length) throw new NotFoundException('assegnatariIds: una o più risorse inesistenti');
+  }
+
+  /** Attività della richiesta e lavoro consuntivato su di essa: giornate di tutte le righe, costo delle approvate. */
+  private async lavorazioneDi(r: RichiestaDoc, vedeEuro: boolean) {
+    if (!r.attivitaId) return null;
+    const [att, ore, oreGiorno] = await Promise.all([
+      this.attivita.findById(r.attivitaId, { codice: 1, stato: 1, stimaGiorni: 1, percentualeCompletamento: 1 }).lean().exec(),
+      this.connection
+        .collection('consuntivi')
+        .aggregate<{ minuti: number; minutiApprovati: number; costo: number }>([
+          { $match: { 'righe.attivitaId': r.attivitaId } },
+          { $unwind: '$righe' },
+          { $match: { 'righe.attivitaId': r.attivitaId, 'righe.stato': { $ne: 'respinta' } } },
+          {
+            $group: {
+              _id: null,
+              minuti: { $sum: '$righe.minuti' },
+              minutiApprovati: { $sum: { $cond: [{ $in: ['$righe.stato', ['approvata', 'chiusa']] }, '$righe.minuti', 0] } },
+              costo: { $sum: { $cond: [{ $in: ['$righe.stato', ['approvata', 'chiusa']] }, { $ifNull: ['$righe.costoCentesimi', 0] }, 0] } },
+            },
+          },
+        ])
+        .toArray(),
+      this.parametri.leggi<number>('oreGiorno', 8),
+    ]);
+    if (!att) return null;
+    const t = ore[0] ?? { minuti: 0, minutiApprovati: 0, costo: 0 };
+    const giornate = (m: number) => Math.round((m / 60 / oreGiorno) * 100) / 100;
+    return {
+      attivita: { _id: att._id, codice: att.codice, stato: att.stato, stimaGiorni: att.stimaGiorni ?? null, percentualeCompletamento: att.percentualeCompletamento ?? 0 },
+      giornate: giornate(t.minuti),
+      giornateApprovate: giornate(t.minutiApprovati),
+      ...(vedeEuro ? { costoCentesimi: t.costo } : {}),
     };
   }
 
@@ -194,6 +406,10 @@ export class RichiesteService {
       if (!dopo) throw conflitto();
       const diff = differenze(r, $set);
       if (diff) await this.audit.registra({ collezione: 'richieste', documentoId: r._id, operazione: 'modifica', ...diff }, session);
+      // L'attività della richiesta porta il suo titolo (T6).
+      if (r.attivitaId && typeof $set.titolo === 'string' && $set.titolo !== r.titolo) {
+        await this.attivita.updateOne({ _id: r.attivitaId }, { $set: { descrizione: $set.titolo.slice(0, 500) } }, { session }).exec();
+      }
     });
     return this.dettaglio(s, id);
   }

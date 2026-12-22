@@ -1,8 +1,23 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { descriviModifica, NOMI_OPERAZIONE, quando } from '../consuntivazione/storico-testi';
 import { messaggioErrore } from '../core/errori';
-import { dataBreve, dataCampo, datiDaModulo, NOMI_ORIGINE, NOMI_PRIORITA, NOMI_STATO, type Richiesta, type VoceStoricoRichiesta } from './modelli';
+import {
+  type Azione,
+  AZIONI,
+  dataBreve,
+  dataCampo,
+  datiDaModulo,
+  euro,
+  giornate,
+  NOMI_ORIGINE,
+  NOMI_PRIORITA,
+  NOMI_STATO,
+  type Richiesta,
+  type RisorsaDaAssegnare,
+  type VoceStoricoRichiesta,
+} from './modelli';
 import { type CampiRichiesta, ModuloRichiesta } from './modulo-richiesta';
 import { RichiesteApiService } from './richieste-api.service';
 import { STILE_ETICHETTE } from './stile';
@@ -20,13 +35,30 @@ const campiDa = (r: Richiesta): CampiRichiesta => ({
   link: r.link.map((l) => ({ url: l.url, descrizione: l.descrizione ?? '' })),
 });
 
+/** Modulo aperto di un passaggio di stato. */
+interface PassaggioAperto {
+  azione: Azione;
+  motivo: string;
+  assegnati: Set<string>;
+  stimaGiorni: number | null;
+  previstaIl: string;
+}
+
+/** Modulo di risorse, stima e data prevista della lavorazione. */
+interface LavorazioneAperta {
+  assegnati: Set<string>;
+  stimaGiorni: number | null;
+  previstaIl: string;
+}
+
 /**
- * Pagina di una richiesta (fase 7, H1): intestazione con numero, stato e priorità; linguette Dettaglio (lettura o
- * modifica per chi può) e Storico. Stima, lavorazione, fatturazione e SLA si aggiungono con i blocchi H2–H5.
+ * Pagina di una richiesta (fase 7): intestazione con numero, stato e priorità e i passaggi di stato possibili (H2);
+ * linguette Dettaglio (lettura o modifica per chi può), Lavorazione (attività del progetto, risorse, stima, giornate
+ * consuntivate; H2) e Storico. Stima, fatturazione e SLA si aggiungono con i blocchi H3–H5.
  */
 @Component({
   selector: 'app-richiesta-pagina',
-  imports: [RouterLink, ModuloRichiesta],
+  imports: [FormsModule, RouterLink, ModuloRichiesta],
   template: `
     <p class="naviga"><a [routerLink]="['/richieste', info().percorso]">← {{ info().nome }}</a></p>
     @if (errore() && !r()) {
@@ -44,10 +76,63 @@ const campiDa = (r: Richiesta): CampiRichiesta => ({
         @if (r.cliente?.nome) {
           <span class="tenue">{{ r.cliente!.nome }}</span>
         }
+        @if (r.daChiudere) {
+          <span class="da-chiudere">Risolta da più di 30 giorni: da chiudere</span>
+        }
       </p>
+
+      @if (r.azioni.length) {
+        <div class="azioni-stato">
+          @for (a of r.azioni; track a) {
+            <button type="button" [attr.data-azione]="a" [class.primario]="a !== 'annulla' && a !== 'riapri'" [disabled]="inCorso()" (click)="apriPassaggio(a, r)">
+              {{ azioni[a].nome }}
+            </button>
+          }
+        </div>
+      }
+      @if (passaggio(); as pa) {
+        <form class="pannello" (submit)="$event.preventDefault(); conferma(r)">
+          <strong>{{ azioni[pa.azione].nome }}</strong>
+          <p class="tenue">{{ azioni[pa.azione].spiegazione }}</p>
+          @if (pa.azione === 'prendiInCarico') {
+            <div class="campi">
+              <div>
+                <span class="etichetta-campo">Risorse assegnate</span>
+                <div class="scelta-risorse">
+                  @for (ris of risorse(); track ris._id) {
+                    <label><input type="checkbox" [checked]="pa.assegnati.has(ris._id)" (change)="alterna(pa.assegnati, ris._id)" /> {{ ris.nome }}</label>
+                  }
+                </div>
+              </div>
+              <label>Stima (giornate) <input type="number" name="stimaGiorni" min="0.5" step="0.5" [(ngModel)]="pa.stimaGiorni" /></label>
+              <label>Prevista per il <input type="date" name="previstaIl" [(ngModel)]="pa.previstaIl" /></label>
+            </div>
+          }
+          @if (azioni[pa.azione].motivo !== 'no') {
+            <label class="motivo">
+              Motivo{{ azioni[pa.azione].motivo === 'facoltativo' ? ' (facoltativo)' : '' }}
+              <textarea name="motivo" rows="2" maxlength="1000" [(ngModel)]="pa.motivo"></textarea>
+            </label>
+          }
+          @if (errore()) {
+            <p class="errore">{{ errore() }}</p>
+          }
+          <div class="azioni">
+            <button
+              type="submit"
+              class="primario"
+              [disabled]="inCorso() || (azioni[pa.azione].motivo === 'obbligatorio' && !pa.motivo.trim()) || (pa.azione === 'prendiInCarico' && !pa.assegnati.size)"
+            >
+              Conferma
+            </button>
+            <button type="button" (click)="passaggio.set(null)">Annulla</button>
+          </div>
+        </form>
+      }
 
       <nav class="linguette">
         <button type="button" [class.attiva]="linguetta() === 'dettaglio'" (click)="linguetta.set('dettaglio')">Dettaglio</button>
+        <button type="button" [class.attiva]="linguetta() === 'lavorazione'" (click)="linguetta.set('lavorazione')">Lavorazione</button>
         <button type="button" [class.attiva]="linguetta() === 'storico'" (click)="apriStorico()">Storico</button>
       </nav>
 
@@ -97,6 +182,73 @@ const campiDa = (r: Richiesta): CampiRichiesta => ({
             <button type="button" (click)="campi.set(campiDa(r))">Modifica i dati</button>
           }
         }
+      } @else if (linguetta() === 'lavorazione') {
+        <dl class="dati">
+          <dt>Attività del progetto</dt>
+          <dd>
+            @if (r.lavorazione; as l) {
+              <strong>{{ l.attivita.codice }}</strong> · {{ l.attivita.stato === 'attiva' ? 'aperta alle ore' : 'chiusa' }}
+            } @else {
+              Nasce con la presa in carico
+            }
+          </dd>
+          <dt>Assegnata a</dt>
+          <dd>{{ r.assegnati.length ? nomi(r.assegnati) : '—' }}</dd>
+          <dt>Stima</dt>
+          <dd>{{ r.stimaGiorni === null ? '—' : giornate(r.stimaGiorni) + ' gg' }}</dd>
+          <dt>Prevista per il</dt>
+          <dd>{{ dataBreve(r.previstaIl) || '—' }}</dd>
+          @if (r.lavorazione; as l) {
+            <dt>Consuntivate</dt>
+            <dd>
+              {{ giornate(l.giornate) }} gg, di cui {{ giornate(l.giornateApprovate) }} approvate
+              @if (l.costoCentesimi !== undefined) {
+                · costo {{ euro(l.costoCentesimi) }}
+              }
+            </dd>
+            <dt>Avanzamento</dt>
+            <dd>{{ l.attivita.percentualeCompletamento }}% <span class="tenue">(si aggiorna come per le altre attività)</span></dd>
+          }
+          @if (r.risoltaIl) {
+            <dt>Risolta il</dt>
+            <dd>{{ quando(r.risoltaIl) }}</dd>
+          }
+          @if (r.chiusura) {
+            <dt>Chiusa il</dt>
+            <dd>{{ quando(r.chiusura.il) }}{{ r.chiusura.motivo ? ' · ' + r.chiusura.motivo : '' }}</dd>
+          }
+          @if (r.annullamento) {
+            <dt>Annullata il</dt>
+            <dd>{{ quando(r.annullamento.il) }}{{ r.annullamento.motivo ? ' · ' + r.annullamento.motivo : '' }}</dd>
+          }
+        </dl>
+        @if (lavorazione(); as lv) {
+          <form class="pannello" (submit)="$event.preventDefault(); salvaLavorazione(r)">
+            <div class="campi">
+              @if (r.attivitaId) {
+                <div>
+                  <span class="etichetta-campo">Risorse assegnate</span>
+                  <div class="scelta-risorse">
+                    @for (ris of risorse(); track ris._id) {
+                      <label><input type="checkbox" [checked]="lv.assegnati.has(ris._id)" (change)="alterna(lv.assegnati, ris._id)" /> {{ ris.nome }}</label>
+                    }
+                  </div>
+                </div>
+              }
+              <label>Stima (giornate) <input type="number" name="lavStima" min="0.5" step="0.5" [(ngModel)]="lv.stimaGiorni" /></label>
+              <label>Prevista per il <input type="date" name="lavPrevista" [(ngModel)]="lv.previstaIl" /></label>
+            </div>
+            @if (errore()) {
+              <p class="errore">{{ errore() }}</p>
+            }
+            <div class="azioni">
+              <button type="submit" class="primario" [disabled]="inCorso() || (!!r.attivitaId && !lv.assegnati.size)">Salva</button>
+              <button type="button" (click)="lavorazione.set(null)">Annulla</button>
+            </div>
+          </form>
+        } @else if (r.permessi.lavorazione) {
+          <button type="button" (click)="apriLavorazione(r)">{{ r.attivitaId ? 'Cambia risorse e stima' : 'Cambia stima e data prevista' }}</button>
+        }
       } @else {
         <table class="elenco">
           <thead>
@@ -134,6 +286,15 @@ const campiDa = (r: Richiesta): CampiRichiesta => ({
     .dati dd { margin: 0; }
     .testo-lungo { white-space: pre-wrap; }
     .azioni { display: flex; gap: 12px; margin-top: 16px; }
+    .azioni-stato { display: flex; gap: 8px; flex-wrap: wrap; margin: 0.5rem 0; }
+    .pannello { border: 1px solid #d5dbe7; border-radius: 8px; padding: 12px 16px; margin: 0.75rem 0; max-width: 820px; background: #fff; }
+    .pannello p { margin: 0.25rem 0 0.5rem; }
+    .campi { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+    .campi label, .motivo { display: grid; gap: 4px; font-size: 0.9rem; color: #5a6478; }
+    .motivo { margin-top: 8px; }
+    .etichetta-campo { font-size: 0.9rem; color: #5a6478; }
+    .scelta-risorse { max-height: 12rem; min-width: 16rem; overflow-y: auto; border: 1px solid #d5dbe7; border-radius: 6px; padding: 0.3rem 0.5rem; margin-top: 4px; display: flex; flex-direction: column; }
+    .da-chiudere { color: #8a6d00; background: #fff9db; border-radius: 10px; padding: 1px 8px; font-size: 0.8rem; }
     ${STILE_ETICHETTE}
   `,
 })
@@ -145,7 +306,13 @@ export class RichiestaPagina {
 
   protected readonly info = computed(() => infoDaPercorso(this.percorso()));
   protected readonly r = signal<Richiesta | null>(null);
-  protected readonly linguetta = signal<'dettaglio' | 'storico'>('dettaglio');
+  protected readonly linguetta = signal<'dettaglio' | 'lavorazione' | 'storico'>('dettaglio');
+  protected readonly passaggio = signal<PassaggioAperto | null>(null);
+  protected readonly lavorazione = signal<LavorazioneAperta | null>(null);
+  protected readonly risorse = signal<RisorsaDaAssegnare[]>([]);
+  protected readonly azioni = AZIONI;
+  protected readonly giornate = giornate;
+  protected readonly euro = euro;
   protected readonly campi = signal<CampiRichiesta | null>(null);
   protected readonly storico = signal<VoceStoricoRichiesta[]>([]);
   protected readonly errore = signal('');
@@ -174,8 +341,81 @@ export class RichiestaPagina {
   private carica(id: string) {
     this.errore.set('');
     this.campi.set(null);
+    this.passaggio.set(null);
+    this.lavorazione.set(null);
     this.linguetta.set('dettaglio');
     this.api.richiesta(id).subscribe({ next: (r) => this.r.set(r), error: (e) => this.errore.set(messaggioErrore(e)) });
+  }
+
+  private caricaRisorse() {
+    if (!this.risorse().length) this.api.risorse().subscribe({ next: (r) => this.risorse.set(r) });
+  }
+
+  protected alterna(insieme: Set<string>, id: string) {
+    if (insieme.has(id)) insieme.delete(id);
+    else insieme.add(id);
+  }
+
+  protected apriPassaggio(azione: Azione, r: Richiesta) {
+    this.errore.set('');
+    this.lavorazione.set(null);
+    if (azione === 'prendiInCarico') this.caricaRisorse();
+    this.passaggio.set({ azione, motivo: '', assegnati: new Set(r.assegnati.map((a) => a._id)), stimaGiorni: r.stimaGiorni, previstaIl: dataCampo(r.previstaIl) });
+  }
+
+  protected conferma(r: Richiesta) {
+    const pa = this.passaggio();
+    if (!pa) return;
+    const corpo: Record<string, unknown> = {};
+    if (pa.motivo.trim()) corpo['motivo'] = pa.motivo.trim();
+    if (pa.azione === 'prendiInCarico') {
+      corpo['assegnatariIds'] = [...pa.assegnati];
+      corpo['stimaGiorni'] = pa.stimaGiorni || null;
+      corpo['previstaIl'] = pa.previstaIl || null;
+    }
+    this.errore.set('');
+    this.inCorso.set(true);
+    this.api.azione(r._id, pa.azione, corpo).subscribe({
+      next: (nuova) => {
+        this.inCorso.set(false);
+        this.r.set(nuova);
+        this.passaggio.set(null);
+        if (pa.azione === 'prendiInCarico') this.linguetta.set('lavorazione');
+      },
+      error: (e) => {
+        this.inCorso.set(false);
+        this.errore.set(messaggioErrore(e));
+      },
+    });
+  }
+
+  protected apriLavorazione(r: Richiesta) {
+    this.errore.set('');
+    this.caricaRisorse();
+    this.lavorazione.set({ assegnati: new Set(r.assegnati.map((a) => a._id)), stimaGiorni: r.stimaGiorni, previstaIl: dataCampo(r.previstaIl) });
+  }
+
+  protected salvaLavorazione(r: Richiesta) {
+    const lv = this.lavorazione();
+    if (!lv) return;
+    this.errore.set('');
+    this.inCorso.set(true);
+    const dati = {
+      ...(r.attivitaId ? { assegnatariIds: [...lv.assegnati] } : {}),
+      stimaGiorni: lv.stimaGiorni || null,
+      previstaIl: lv.previstaIl || null,
+    };
+    this.api.lavorazione(r._id, dati).subscribe({
+      next: (nuova) => {
+        this.inCorso.set(false);
+        this.r.set(nuova);
+        this.lavorazione.set(null);
+      },
+      error: (e) => {
+        this.inCorso.set(false);
+        this.errore.set(messaggioErrore(e));
+      },
+    });
   }
 
   protected apriStorico() {

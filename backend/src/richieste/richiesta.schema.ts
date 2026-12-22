@@ -29,6 +29,10 @@ export class Richiesta {
   @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Attivita', default: null }) attivitaId: mongoose.Types.ObjectId | null;
   /** Utente che l'ha registrata: la risorsa vede le richieste che ha registrato (decisione 4). */
   @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Utente', default: null }) autoreId: mongoose.Types.ObjectId | null;
+  @Prop({ type: Number, default: null }) stimaGiorni: number | null;
+  @Prop({ type: Date, default: null }) risoltaIl: Date | null;
+  @Prop({ type: mongoose.Schema.Types.Mixed, default: null }) chiusura: { da: string; il: Date; motivo: string | null } | null;
+  @Prop({ type: mongoose.Schema.Types.Mixed, default: null }) annullamento: { da: string; il: Date; motivo: string | null } | null;
   @Prop({ type: [mongoose.Schema.Types.Mixed], default: [] }) eventi: Record<string, unknown>[];
   @Prop({ type: [mongoose.Schema.Types.Mixed], default: [] }) link: { url: string; descrizione: string | null }[];
   @Prop({ required: true, default: 1 }) versione: number;

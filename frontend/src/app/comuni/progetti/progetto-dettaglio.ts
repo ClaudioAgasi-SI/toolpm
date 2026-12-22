@@ -57,6 +57,7 @@ interface RigaAttivita {
     .navigazione { display: flex; justify-content: space-between; }
     .link-progetto { display: flex; gap: 1.5rem; }
     .scelta-risorse { max-height: 12rem; overflow-y: auto; border: 1px solid var(--bordo); border-radius: 6px; padding: 0.3rem 0.5rem; margin: 0.3rem 0; display: flex; flex-direction: column; }
+    .spunta-richieste { display: flex; gap: 6px; align-items: center; margin: 0 0 0.5rem; color: var(--testo-tenue); }
     form.blocco { border: 1px solid var(--bordo); border-radius: 8px; padding: 0.75rem 1rem 1rem; margin: 1rem 0; }
     form.blocco > h2 { margin: 0.25rem 0 0.5rem; }
     h1 .stato { vertical-align: middle; margin-left: 0.5rem; }
@@ -86,6 +87,10 @@ export class ProgettoDettaglio {
 
   protected readonly nuovo = computed(() => this.id() === 'nuovo');
   /** Attività da proporre nelle milestone di progetto (fase 6, G1). */
+  /** Attività nate dalle richieste (fase 7): nascoste di base, possono essere molte (ticket di assistenza). */
+  protected readonly mostraDaRichieste = signal(false);
+  protected readonly quanteDaRichieste = computed(() => this.attivita().filter((r) => r.attivita.richiestaId).length);
+  protected readonly attivitaVisibili = computed(() => (this.mostraDaRichieste() ? this.attivita() : this.attivita().filter((r) => !r.attivita.richiestaId)));
   protected readonly attivitaPerMilestone = computed(() =>
     this.attivita().map((r) => ({ _id: r.attivita._id!, codice: r.attivita.codice, descrizione: r.attivita.descrizione })),
   );

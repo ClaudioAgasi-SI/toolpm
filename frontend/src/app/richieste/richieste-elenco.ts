@@ -67,8 +67,8 @@ import { infoDaPercorso } from './tipi';
             <td><a [routerLink]="['/richieste', info().percorso, r._id]">{{ r.numero }}</a></td>
             <td>
               {{ r.titolo }}
-              @if (r.richiedente) {
-                <div class="tenue">{{ r.richiedente }}</div>
+              @if (r.richiedente || r.assegnati.length) {
+                <div class="tenue">{{ r.richiedente }}{{ r.richiedente && r.assegnati.length ? ' · ' : '' }}{{ r.assegnati.length ? 'a ' + r.assegnati.join(', ') : '' }}</div>
               }
             </td>
             <td>
@@ -78,7 +78,12 @@ import { infoDaPercorso } from './tipi';
               }
             </td>
             <td><span class="priorita" [attr.data-priorita]="r.priorita">{{ nomiPriorita[r.priorita] }}</span></td>
-            <td><span class="stato-ric" [attr.data-stato]="r.stato">{{ nomiStato[r.stato] }}</span></td>
+            <td>
+              <span class="stato-ric" [attr.data-stato]="r.stato">{{ nomiStato[r.stato] }}</span>
+              @if (r.daChiudere) {
+                <div class="da-chiudere">Da chiudere</div>
+              }
+            </td>
             <td>{{ dataBreve(r.ricevutaIl) }}</td>
             <td>{{ dataBreve(r.desiderataIl) }}</td>
           </tr>
@@ -104,6 +109,7 @@ import { infoDaPercorso } from './tipi';
     .filtri input[type='search'] { min-width: 18rem; }
     .spunta { display: flex; gap: 6px; align-items: center; }
     .spazio { flex: 1; }
+    .da-chiudere { font-size: 0.75rem; color: #8a6d00; margin-top: 2px; }
     .pagine { display: flex; gap: 16px; align-items: center; margin-top: 12px; }
     ${STILE_ETICHETTE}
   `,

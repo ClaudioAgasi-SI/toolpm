@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { DatiRichiesta, ElencoRichieste, ProgettoRegistrabile, Richiesta, VoceStoricoRichiesta } from './modelli';
+import type { Azione, DatiRichiesta, ElencoRichieste, ProgettoRegistrabile, Richiesta, RisorsaDaAssegnare, VoceStoricoRichiesta } from './modelli';
 import type { TipoRichiesta } from './tipi';
 
 /** Chiamate a /api/richieste (fase 7). */
@@ -28,5 +28,14 @@ export class RichiesteApiService {
   }
   storico(id: string) {
     return this.http.get<VoceStoricoRichiesta[]>(`${this.base}/${id}/storico`);
+  }
+  azione(id: string, azione: Azione, corpo: Record<string, unknown> = {}) {
+    return this.http.post<Richiesta>(`${this.base}/${id}/azioni/${azione}`, corpo);
+  }
+  lavorazione(id: string, dati: { assegnatariIds?: string[]; stimaGiorni?: number | null; previstaIl?: string | null }) {
+    return this.http.patch<Richiesta>(`${this.base}/${id}/lavorazione`, dati);
+  }
+  risorse() {
+    return this.http.get<RisorsaDaAssegnare[]>(`${this.base}/risorse`);
   }
 }

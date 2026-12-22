@@ -590,6 +590,15 @@ Sezioni Change request, Richieste evolutive, Bug fixing e Assistenza; analisi in
   | GET | `/api/richieste/:id` | chi vede la richiesta (404 altrimenti) | Dati, progetto, cliente, nomi, `permessi` {modifica, gestisce, chiude, vedeEuro} |
   | PATCH | `/api/richieste/:id` | TL, PM e PMSenior del progetto; chi l'ha registrata finché è nuova | Modifica dei soli campi inviati con la `versione` (409 se superata o se la richiesta è chiusa, annullata o rifiutata); tipo e progetto non cambiano (400) |
   | GET | `/api/richieste/:id/storico` | chi vede la richiesta | Voci dello Storico della richiesta con il nome di chi ha agito |
+- **Ciclo di vita e lavorazione (blocco H2).** `ciclo.ts` (puro, con test): passaggi `avviaStima` (solo CR, nuova → in stima), `prendiInCarico` (RE, BF, AS da nuova; CR da approvata), `attesaCliente` e `ripresa` (solo assistenza), `risolta`, `riapri` (motivo obbligatorio), `chiudi` (da risolta, solo PM del progetto e PMSenior; decisione 11), `annulla` (da ogni stato non finale, motivo obbligatorio); `azioniPossibili` per tipo, stato e permessi; `leggiLavorazione` (almeno una risorsa alla presa in carico, stima a mezze giornate, data prevista); `daChiudere` (risolta da `giorniPropostaChiusura` giorni). La presa in carico crea nella stessa transazione l'attività del progetto (codice = numero, descrizione = titolo, risorse, stima, `richiestaId`; scelta tecnica T6); chiudi e annulla la chiudono, riapri la riapre; un nuovo titolo passa alla descrizione dell'attività. Nelle Anagrafiche descrizione, stato e risorse di un'attività con `richiestaId` danno 409. Ogni passaggio aggiunge un evento alla richiesta e una voce `richiesta: <azione>` allo Storico.
+
+  | Metodo | Percorso | Chi | Descrizione |
+  |---|---|---|---|
+  | POST | `/api/richieste/:id/azioni/:azione` | TL, PM e PMSenior del progetto (`chiudi`: PM e PMSenior) | Passaggio di stato; `prendiInCarico` con `assegnatariIds`, `stimaGiorni`, `previstaIl`; 409 se non possibile dallo stato attuale |
+  | PATCH | `/api/richieste/:id/lavorazione` | TL, PM e PMSenior del progetto, richiesta non chiusa | Risorse (dopo la presa in carico), stima e data prevista; aggiorna anche l'attività |
+  | GET | `/api/richieste/risorse` | `vedereRichieste` | Risorse attive da assegnare |
+
+  Nella pagina (`GET /api/richieste/:id`) anche `azioni`, `stimaGiorni`, `risoltaIl`, `chiusura`, `annullamento`, `daChiudere` e `lavorazione` {attivita, giornate di tutte le righe non respinte, giornate approvate, `costoCentesimi` delle approvate solo a chi vede gli euro}; nell'elenco `daChiudere`.
 
 ### Health — `/api/health`
 

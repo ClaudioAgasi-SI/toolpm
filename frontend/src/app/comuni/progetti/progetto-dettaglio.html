@@ -154,6 +154,12 @@
     <!-- Attività -->
     <section class="blocco">
       <h2>Attività</h2>
+      @if (quanteDaRichieste()) {
+        <label class="spunta-richieste">
+          <input type="checkbox" name="mostraDaRichieste" [checked]="mostraDaRichieste()" (change)="mostraDaRichieste.set(!mostraDaRichieste())" />
+          Mostra anche le attività nate dalle richieste ({{ quanteDaRichieste() }})
+        </label>
+      }
       <table class="elenco">
         <thead>
           <tr><th style="width: 8rem">Codice</th><th>Descrizione</th><th style="width: 7rem">Stato</th><th style="width: 7rem">Stima (gg)</th><th style="width: 12rem">Completamento</th><th>Risorse assegnate</th><th style="width: 9rem"></th></tr>
@@ -169,8 +175,8 @@
               <td><button type="button" class="primario" [disabled]="!nuovaAttivita.codice || !nuovaAttivita.descrizione" (click)="creaAttivita()">Aggiungi</button></td>
             </tr>
           }
-          @for (r of attivita(); track r.attivita._id) {
-            <tr [class.disattivo]="r.attivita.stato === 'chiusa'">
+          @for (r of attivitaVisibili(); track r.attivita._id) {
+            <tr [class.disattivo]="r.attivita.stato === 'chiusa'" [attr.data-attivita]="r.attivita.codice">
               <td><strong>{{ r.attivita.codice }}</strong></td>
               @if (r.modifica) {
                 <td><input [name]="'d-' + r.attivita._id" [(ngModel)]="r.bozza.descrizione" /></td>
@@ -211,7 +217,9 @@
                 }
               </td>
               <td class="azioni">
-                @if (gestisce()) {
+                @if (r.attivita.richiestaId) {
+                  <span class="tenue" title="Descrizione, stato e risorse si cambiano dalla richiesta">Dalla richiesta</span>
+                } @else if (gestisce()) {
                   @if (r.modifica) {
                     <button type="button" class="primario" (click)="salvaAttivita(r)">Salva</button>
                     <button type="button" (click)="r.modifica = false">Annulla</button>
@@ -229,7 +237,7 @@
           }
         </tbody>
       </table>
-      <p class="nota">Le attività le gestiscono TL e PM del progetto e i PMSenior; la percentuale di un'attività anche le risorse assegnate.</p>
+      <p class="nota">Le attività le gestiscono TL e PM del progetto e i PMSenior; la percentuale di un'attività anche le risorse assegnate. Le attività nate dalle richieste seguono la richiesta.</p>
     </section>
 
     <!-- Milestone di progetto (fase 6, G1): compare solo a chi vede la fatturazione del progetto -->
