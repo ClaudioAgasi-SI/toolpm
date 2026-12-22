@@ -1,14 +1,19 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import mongoose, { type Connection, type Model } from 'mongoose';
-import { corpo, idRotta, numero, objectId } from '../comuni/validazione.js';
+import { corpo, idRotta, numero, objectId, testo } from '../comuni/validazione.js';
 import { Attivita } from '../comuni/schemi/progetto.schema.js';
+import type { TotaliStima } from '../offerte/calcoli.js';
+import { fotografiaTariffe } from '../offerte/ciclo.js';
+import { ListinoService } from '../offerte/listino/listino.service.js';
+import { ruoliDeiGruppi } from '../offerte/stima.js';
+import { fileWord } from '../offerte/word.js';
 import { AuditService, differenze } from '../infrastruttura/audit.service.js';
 import { utenteCorrente } from '../infrastruttura/contesto-utente.js';
 import { ParametriService } from '../infrastruttura/parametri.service.js';
 import type { Soggetto } from '../permessi/regole.js';
 import { AccessoRichiesteService, type PermessiRichieste, type ProgettoRichieste } from './accesso-richieste.service.js';
-import { type Azione, azioniPossibili, controllaPassaggio, daChiudere, leggiAzione, leggiLavorazione } from './ciclo.js';
+import { type Azione, azioniPossibili, controllaPassaggio, daChiudere, leggiAzione, leggiLavorazione, TUTTI_I_PERMESSI } from './ciclo.js';
 import {
   chiaveContatore,
   leggiFiltri,
@@ -21,6 +26,17 @@ import {
   type StatoRichiesta,
 } from './richiesta.js';
 import { Richiesta, type RichiestaDoc } from './richiesta.schema.js';
+import {
+  documentoPreventivo,
+  leggiModificheStima,
+  problemiPreventivo,
+  serveApprovazione,
+  type StimaCr,
+  stimaVuota,
+  tariffeFotografate,
+  totaliStima,
+  vistaStima,
+} from './preventivo.js';
 
 type Id = mongoose.Types.ObjectId;
 
@@ -34,6 +50,19 @@ interface ParametroRichieste {
   oraFine: number;
 }
 const PARAMETRO_BASE: ParametroRichieste = { sogliaScadenzaPercento: 80, giorniPropostaChiusura: 30, oraInizio: 9, oraFine: 18 };
+
+/** Parametro "offerte" (fase 5): margine minimo e validità, usati anche dai preventivi delle CR. */
+interface ParametroOfferte {
+  margineMinimoPercento: number;
+  validitaGiorni: number;
+}
+const OFFERTE_BASE: ParametroOfferte = { margineMinimoPercento: 25, validitaGiorni: 60 };
+
+/** Stati in cui la CR ha un preventivo fotografato (Word scaricabile). */
+const STATI_PREVENTIVO: readonly StatoRichiesta[] = ['preventivoInviato', 'approvata', 'inLavorazione', 'risolta', 'chiusa', 'rifiutata'];
+
+/** Giornate arrotondate per eccesso alla mezza giornata (stima dell'attività dalla stima della CR). */
+const mezzeGiornate = (g: number) => Math.ceil(g * 2) / 2;
 
 /** Stati in cui si lavora: si possono cambiare risorse, stima e data prevista della lavorazione. */
 const STATI_LAVORAZIONE: readonly StatoRichiesta[] = ['nuova', 'inStima', 'inApprovazione', 'preventivoInviato', 'approvata', 'inLavorazione', 'inAttesaCliente', 'risolta'];
@@ -52,6 +81,7 @@ export class RichiesteService {
     private readonly accesso: AccessoRichiesteService,
     private readonly audit: AuditService,
     private readonly parametri: ParametriService,
+    private readonly listino: ListinoService,
   ) {}
 
   /** Progetti aperti su cui chi legge può registrare richieste, per il modulo "Nuova richiesta". */
@@ -192,6 +222,7 @@ export class RichiesteService {
       annullamento: r.annullamento ?? null,
       daChiudere: daChiudere(r.stato, r.risoltaIl, new Date(), par.giorniPropostaChiusura),
       lavorazione,
+      ...(r.tipo === 'cr' ? await this.preventivoDi(r, permessi) : {}),
       link: r.link ?? [],
       progetto: { _id: progetto._id, codice: progetto.codice, titolo: progetto.titolo },
       cliente: r.clienteId ? { _id: r.clienteId, nome: clienti.get(String(r.clienteId)) ?? null } : null,
@@ -205,6 +236,10 @@ export class RichiesteService {
         chiude: permessi.chiude,
         vedeEuro: permessi.vedeEuro,
         lavorazione: permessi.gestisce && STATI_LAVORAZIONE.includes(r.stato),
+        // Stima della CR (H3): giornate a chi gestisce, il resto al PM e al PMSenior; solo in stima.
+        stima: r.tipo === 'cr' && r.stato === 'inStima' && permessi.gestisce,
+        stimaCompleta: r.tipo === 'cr' && r.stato === 'inStima' && permessi.chiude,
+        word: r.tipo === 'cr' && permessi.vedeEuro && STATI_PREVENTIVO.includes(r.stato) && Boolean(r.stima?.totali),
       },
     };
   }
@@ -217,17 +252,25 @@ export class RichiesteService {
   async passaggio(s: Soggetto, id: string, nomeAzione: string, body: unknown) {
     const azione: Azione = leggiAzione(nomeAzione);
     const { r, progetto, permessi } = await this.trova(s, id);
-    if (!azioniPossibili(r.tipo, r.stato, { gestisce: true, chiude: true }).includes(azione)) {
+    if (!azioniPossibili(r.tipo, r.stato, TUTTI_I_PERMESSI).includes(azione)) {
       // Stato sbagliato: 409 con la spiegazione (prima dei permessi, così il messaggio dice il vero motivo).
       controllaPassaggio(azione, r.tipo, r.stato, body);
     }
     if (!azioniPossibili(r.tipo, r.stato, permessi).includes(azione)) {
       throw new ForbiddenException(azione === 'chiudi' ? 'La richiesta la chiudono il PM del progetto e i PMSenior' : 'Non puoi cambiare lo stato di questa richiesta');
     }
-    const { a, motivo } = controllaPassaggio(azione, r.tipo, r.stato, body);
+    const passo = controllaPassaggio(azione, r.tipo, r.stato, body);
+    const motivo = passo.motivo;
+    let a = passo.a;
     const ora = new Date();
     const chi = utenteCorrente();
-    const $set: Record<string, unknown> = { stato: a };
+    const $set: Record<string, unknown> = {};
+    const cr = await this.passaggioCr(azione, r, permessi, body, motivo, ora, chi);
+    if (cr) {
+      a = cr.a ?? a;
+      Object.assign($set, cr.$set);
+    }
+    $set.stato = a;
     let lavorazione: ReturnType<typeof leggiLavorazione> | null = null;
     if (azione === 'prendiInCarico') {
       lavorazione = leggiLavorazione(body, false);
@@ -298,6 +341,184 @@ export class RichiesteService {
       );
     });
     return this.dettaglio(s, id);
+  }
+
+  /**
+   * Passaggi della CR (H3): stima iniziale, invio del preventivo con le tariffe fotografate (in approvazione se è
+   * sotto il margine minimo e chi lo manda non è PMSenior; decisione 5), approvazione interna, esito del cliente,
+   * riapertura della stima con la versione precedente conservata. `null` = nessun dato in più.
+   */
+  private async passaggioCr(
+    azione: Azione,
+    r: RichiestaDoc,
+    permessi: PermessiRichieste,
+    body: unknown,
+    motivo: string | null,
+    ora: Date,
+    chi: string,
+  ): Promise<{ a?: StatoRichiesta; $set: Record<string, unknown> } | null> {
+    if (r.tipo !== 'cr') return null;
+    const stima: StimaCr = r.stima ?? stimaVuota();
+    switch (azione) {
+      case 'avviaStima':
+        return { $set: { stima: r.stima ?? stimaVuota() } };
+      case 'inviaPreventivo': {
+        const [{ totali, tariffe }, off, nomi] = await Promise.all([this.calcolaOggi(r, stima), this.parametroOfferte(), this.nomiRuoli(ruoliDeiGruppi(stima.gruppi))]);
+        const problemi = problemiPreventivo(totali, stima.prezzoACorpoCentesimi, (id) => nomi.get(id) ?? id);
+        if (problemi.length) throw new BadRequestException({ message: problemi.join(' '), problemi });
+        const approvazione = serveApprovazione(totali, off.margineMinimoPercento, permessi.pmSenior);
+        if (!approvazione && permessi.pmSenior && totali.marginePercento !== null && totali.marginePercento < off.margineMinimoPercento && !motivo) {
+          throw new BadRequestException(`motivo: obbligatorio, il margine (${totali.marginePercento}%) è sotto il minimo del ${off.margineMinimoPercento}%`);
+        }
+        const fotografata = { ...stima, totali, tariffe: fotografiaTariffe(totali, tariffe), dataRiferimento: this.oggiUtc(ora), inviataIl: approvazione ? null : ora };
+        return {
+          a: approvazione ? 'inApprovazione' : 'preventivoInviato',
+          $set: { stima: fotografata, approvazioneInterna: approvazione ? null : { da: chi, il: ora, nota: motivo } },
+        };
+      }
+      case 'approvaStima':
+        return { $set: { stima: { ...stima, inviataIl: ora }, approvazioneInterna: { da: chi, il: ora, nota: motivo } } };
+      case 'respingiStima':
+        return { $set: { stima: { ...stima, totali: null, tariffe: null, dataRiferimento: null }, approvazioneInterna: { da: chi, il: ora, motivo } } };
+      case 'accettata': {
+        const c = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+        const riferimento = testo(c.riferimento, 'riferimento', { max: 500 }) ?? null;
+        const giorni = stima.totali?.giorniConContingenza ?? 0;
+        return {
+          $set: {
+            esitoCliente: { esito: 'approvata', data: this.oggiUtc(ora), riferimento, motivo, da: chi, il: ora },
+            ...(r.stimaGiorni == null && giorni > 0 ? { stimaGiorni: mezzeGiornate(giorni) } : {}),
+          },
+        };
+      }
+      case 'rifiutata':
+        return { $set: { esitoCliente: { esito: 'rifiutata', data: this.oggiUtc(ora), riferimento: null, motivo, da: chi, il: ora } } };
+      case 'riapriStima': {
+        const precedente = { ...stima, esitoCliente: r.esitoCliente ?? null, motivo, riapertaDa: chi, riapertaIl: ora };
+        return {
+          $set: {
+            stima: { ...stima, totali: null, tariffe: null, dataRiferimento: null, inviataIl: null, numero: stima.numero + 1 },
+            stimeRifiutate: [...(r.stimeRifiutate ?? []), precedente],
+            esitoCliente: null,
+            approvazioneInterna: null,
+          },
+        };
+      }
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * Salva la stima della CR (H3), con la versione letta: gruppi e voci chi gestisce la richiesta, il resto il PM
+   * e il PMSenior (gli importi solo chi li vede). Restituisce la stima con i totali alle tariffe di oggi.
+   */
+  async salvaStima(s: Soggetto, id: string, body: unknown) {
+    const { r, permessi } = await this.trova(s, id);
+    if (r.tipo !== 'cr') throw new BadRequestException('Solo le change request hanno una stima con il preventivo');
+    if (r.stato !== 'inStima') throw new ConflictException('La stima si modifica solo con la richiesta in stima');
+    if (!permessi.gestisce) throw new ForbiddenException('La stima la scrivono TL, PM e PMSenior del progetto');
+    const ruoli = new Set((await this.connection.collection('ruoli').find({}, { projection: { _id: 1 } }).toArray()).map((x) => String(x._id)));
+    const { versione, ...modifiche } = leggiModificheStima(body, ruoli, { completa: permessi.chiude, vedeEuro: permessi.vedeEuro });
+    const nuova: StimaCr = { ...(r.stima ?? stimaVuota()), ...modifiche };
+    await this.connection.transaction(async (session) => {
+      const dopo = await this.richieste
+        .findOneAndUpdate({ _id: r._id, versione, stato: 'inStima' }, { $set: { stima: nuova }, $inc: { versione: 1 } }, { returnDocument: 'after', session })
+        .lean()
+        .exec();
+      if (!dopo) throw conflitto();
+      const giorni = nuova.gruppi.reduce((t, g) => t + g.voci.reduce((u, v) => u + v.giorni, 0), 0);
+      await this.audit.registra(
+        { collezione: 'richieste', documentoId: r._id, operazione: 'richiesta: stima', dopo: { gruppi: nuova.gruppi.length, giorni, contingenzaPercento: nuova.contingenzaPercento } },
+        session,
+      );
+    });
+    const { r: dopo, permessi: p2 } = await this.trova(s, id);
+    return (await this.preventivoDi(dopo, p2)).stima;
+  }
+
+  /** Preventivo della CR in Word (H3): solo a chi vede gli euro, dopo l'invio. Mai costi né margini. */
+  async preventivoWord(s: Soggetto, id: string) {
+    const { r, progetto, permessi } = await this.trova(s, id);
+    if (r.tipo !== 'cr' || !r.stima?.totali) throw new ConflictException('Il preventivo c\'è dopo l\'invio della stima');
+    if (!permessi.vedeEuro) throw new ForbiddenException('Il preventivo lo scarica chi vede gli importi');
+    if (!STATI_PREVENTIVO.includes(r.stato)) throw new ConflictException('Il preventivo c\'è dopo l\'invio');
+    const [clienti, off] = await Promise.all([this.nomiClienti([r.clienteId]), this.parametroOfferte()]);
+    const doc = documentoPreventivo(
+      { numero: r.numero, titolo: r.titolo, descrizione: r.descrizione ?? null, progetto: `${progetto.codice} · ${progetto.titolo}` },
+      r.clienteId ? (clienti.get(String(r.clienteId)) ?? null) : null,
+      r.stima,
+      r.stima.totali,
+      off.validitaGiorni,
+      new Date(),
+    );
+    return fileWord(doc, `${r.numero}${r.stima.numero > 1 ? `-v${r.stima.numero}` : ''}.docx`);
+  }
+
+  /** Ruoli attivi, per le voci della stima. */
+  async ruoli() {
+    const elenco = await this.connection
+      .collection<{ _id: Id; codice: string; descrizione: string }>('ruoli')
+      .find({ attivo: { $ne: false } }, { projection: { codice: 1, descrizione: 1 } })
+      .sort({ codice: 1 })
+      .toArray();
+    return elenco.map((r) => ({ _id: r._id, codice: r.codice, descrizione: r.descrizione }));
+  }
+
+  /** Stima (vista come una revisione d'offerta) e dati del preventivo di una CR, per la pagina. */
+  private async preventivoDi(r: RichiestaDoc, permessi: PermessiRichieste) {
+    if (!r.stima) return { stima: null, preventivo: null };
+    const [off, oreGiorno] = await Promise.all([this.parametroOfferte(), this.parametri.leggi<number>('oreGiorno', 8)]);
+    let totali: TotaliStima;
+    if (r.stima.totali) totali = r.stima.totali;
+    else if (r.stima.tariffe) totali = totaliStima(r.stima, tariffeFotografate(r.stima.tariffe, oreGiorno), oreGiorno);
+    else totali = (await this.calcolaOggi(r, r.stima)).totali;
+    const euro = permessi.vedeEuro;
+    const precedenti = (r.stimeRifiutate ?? []).map((x) => ({
+      numero: x.numero,
+      giorni: x.totali?.giorniConContingenza ?? null,
+      ...(euro ? { prezzoCentesimi: x.totali?.prezzoCentesimi ?? null } : {}),
+      esito: x.esitoCliente?.esito ?? null,
+      motivo: x.motivo ?? null,
+      riapertaIl: x.riapertaIl ?? null,
+    }));
+    return {
+      stima: vistaStima(r, r.stima, totali, euro, off.margineMinimoPercento),
+      preventivo: {
+        numero: r.stima.numero,
+        inviatoIl: r.stima.inviataIl ?? null,
+        approvazioneInterna: r.approvazioneInterna ?? null,
+        esitoCliente: r.esitoCliente ?? null,
+        validitaGiorni: off.validitaGiorni,
+        precedenti,
+      },
+    };
+  }
+
+  /** Totali e tariffe alle tariffe di oggi, con il listino del cliente del progetto. */
+  private async calcolaOggi(r: RichiestaDoc, stima: StimaCr) {
+    const oggi = this.oggiUtc(new Date());
+    const [tariffe, oreGiorno] = await Promise.all([
+      this.listino.tariffePerStima(ruoliDeiGruppi(stima.gruppi), r.clienteId ?? null, oggi),
+      this.parametri.leggi<number>('oreGiorno', 8),
+    ]);
+    return { totali: totaliStima(stima, tariffe, oreGiorno), tariffe };
+  }
+
+  private parametroOfferte() {
+    return this.parametri.leggi<ParametroOfferte>('offerte', OFFERTE_BASE);
+  }
+
+  private async nomiRuoli(ids: string[]) {
+    const elenco = await this.connection
+      .collection<{ _id: Id; codice: string }>('ruoli')
+      .find({ _id: { $in: ids.filter((x) => mongoose.isValidObjectId(x)).map((x) => new mongoose.Types.ObjectId(x)) } }, { projection: { codice: 1 } })
+      .toArray();
+    return new Map(elenco.map((x) => [String(x._id), x.codice]));
+  }
+
+  private oggiUtc(d: Date) {
+    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   }
 
   /**

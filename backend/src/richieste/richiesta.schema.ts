@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import mongoose from 'mongoose';
+import type { StimaCr } from './preventivo.js';
 import { ORIGINI, PRIORITA, STATI, TIPI, type Origine, type Priorita, type StatoRichiesta, type TipoRichiesta } from './richiesta.js';
 
 /**
@@ -33,6 +34,22 @@ export class Richiesta {
   @Prop({ type: Date, default: null }) risoltaIl: Date | null;
   @Prop({ type: mongoose.Schema.Types.Mixed, default: null }) chiusura: { da: string; il: Date; motivo: string | null } | null;
   @Prop({ type: mongoose.Schema.Types.Mixed, default: null }) annullamento: { da: string; il: Date; motivo: string | null } | null;
+  /** Stima e preventivo della CR (H3). */
+  @Prop({ type: mongoose.Schema.Types.Mixed, default: null }) stima: StimaCr | null;
+  @Prop({ type: [mongoose.Schema.Types.Mixed], default: [] }) stimeRifiutate: (StimaCr & {
+    esitoCliente: { esito: string } | null;
+    motivo: string | null;
+    riapertaIl?: Date;
+  })[];
+  @Prop({ type: mongoose.Schema.Types.Mixed, default: null }) approvazioneInterna: { da: string; il: Date; nota?: string | null; motivo?: string | null } | null;
+  @Prop({ type: mongoose.Schema.Types.Mixed, default: null }) esitoCliente: {
+    esito: 'approvata' | 'rifiutata';
+    data: Date | null;
+    riferimento: string | null;
+    motivo: string | null;
+    da: string;
+    il: Date;
+  } | null;
   @Prop({ type: [mongoose.Schema.Types.Mixed], default: [] }) eventi: Record<string, unknown>[];
   @Prop({ type: [mongoose.Schema.Types.Mixed], default: [] }) link: { url: string; descrizione: string | null }[];
   @Prop({ required: true, default: 1 }) versione: number;

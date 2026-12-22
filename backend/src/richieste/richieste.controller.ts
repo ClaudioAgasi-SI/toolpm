@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
-import { ApiBody, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { ApiBody, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { Permesso, type UtenteAutenticato, UtenteRichiesta } from '../auth/decoratori.js';
 import { RichiesteService } from './richieste.service.js';
 
@@ -35,6 +35,13 @@ export class RichiesteController {
   @ApiOperation({ summary: 'Risorse attive da assegnare a una richiesta (presa in carico)' })
   risorse() {
     return this.service.risorse();
+  }
+
+  @Get('ruoli')
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Ruoli attivi, per le voci della stima delle change request' })
+  ruoli() {
+    return this.service.ruoli();
   }
 
   @Post()
@@ -95,7 +102,7 @@ export class RichiesteController {
   @ApiOperation({
     summary: 'Passaggio di stato della richiesta',
     description:
-      'azione: avviaStima (solo CR), prendiInCarico (con assegnatariIds, stimaGiorni e previstaIl facoltativi: crea l\'attività del progetto), attesaCliente e ripresa (solo assistenza), risolta, riapri (motivo obbligatorio), chiudi (PM e PMSenior; chiude l\'attività), annulla (motivo obbligatorio). 409 se il passaggio non è possibile dallo stato attuale.',
+      'azione: avviaStima, inviaPreventivo (PM e PMSenior; sotto il margine minimo va in approvazione se non lo manda un PMSenior), approvaStima e respingiStima (PMSenior, con nota o motivo), accettata (con riferimento) e rifiutata (con motivo) dal cliente, riapriStima (motivo) — solo CR; prendiInCarico (con assegnatariIds, stimaGiorni e previstaIl facoltativi: crea l\'attività del progetto), attesaCliente e ripresa (solo assistenza), risolta, riapri (motivo obbligatorio), chiudi (PM e PMSenior; chiude l\'attività), annulla (motivo obbligatorio). 409 se il passaggio non è possibile dallo stato attuale.',
   })
   @ApiBody({ schema: { example: { assegnatariIds: ['6740a1c2e1f0a1b2c3d4e201'], stimaGiorni: 2.5, previstaIl: '2027-01-20' } } })
   @ApiConflictResponse({ description: 'Passaggio non possibile dallo stato attuale' })
@@ -109,5 +116,25 @@ export class RichiesteController {
   @ApiBody({ schema: { example: { assegnatariIds: ['6740a1c2e1f0a1b2c3d4e201'], stimaGiorni: 3, previstaIl: null } } })
   lavorazione(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
     return this.service.lavorazione(u, id, body);
+  }
+
+  @Put(':id/stima')
+  @Permesso('vedereRichieste')
+  @ApiOperation({
+    summary: 'Salva la stima della change request (solo in stima)',
+    description:
+      'Come una revisione d\'offerta: gruppi e voci (ruolo, giorni a mezze giornate) da TL, PM e PMSenior del progetto; contingenza e condizioni da PM e PMSenior; sconto e prezzo a corpo da chi vede gli importi (403 altrimenti). Con la versione letta: 409 se è cambiata. Restituisce la stima con i totali alle tariffe di oggi.',
+  })
+  @ApiBody({ schema: { example: { versione: 3, gruppi: [{ nome: 'Sviluppo', voci: [{ ruoloId: '6740a1c2e1f0a1b2c3d4e301', giorni: 3 }] }], contingenzaPercento: 10, scontoPercento: 5 } } })
+  salvaStima(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.salvaStima(u, id, body);
+  }
+
+  @Get(':id/preventivo.docx')
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Preventivo della change request in Word (dopo l\'invio; senza costi né margini)' })
+  @ApiProduces('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+  preventivo(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string) {
+    return this.service.preventivoWord(u, id);
   }
 }

@@ -24,7 +24,9 @@ describe('ciclo di vita delle richieste (H2)', () => {
   it('il TL non chiude (decisione 11); chi non gestisce non fa nulla; gli stati finali non hanno azioni', () => {
     expect(azioniPossibili('evolutiva', 'risolta', TL)).toEqual(['riapri', 'annulla']);
     expect(azioniPossibili('evolutiva', 'risolta', { gestisce: false, chiude: false })).toEqual([]);
-    for (const st of ['chiusa', 'annullata', 'rifiutata'] as const) expect(azioniPossibili('cr', st, TUTTO)).toEqual([]);
+    for (const st of ['chiusa', 'annullata'] as const) expect(azioniPossibili('cr', st, TUTTO)).toEqual([]);
+    // Una CR rifiutata si può solo riaprire in stima (H3).
+    expect(azioniPossibili('cr', 'rifiutata', TUTTO)).toEqual(['riapriStima']);
   });
 
   it('controlla stato e motivi', () => {
@@ -54,5 +56,20 @@ describe('ciclo di vita delle richieste (H2)', () => {
     expect(daChiudere('risolta', new Date('2027-02-10T10:00:00Z'), oggi, 30)).toBe(false);
     expect(daChiudere('inLavorazione', new Date('2027-01-01'), oggi, 30)).toBe(false);
     expect(daChiudere('risolta', null, oggi, 30)).toBe(false);
+  });
+
+  it('CR (H3): il PM manda il preventivo, il PMSenior approva sotto il margine, il commerciale registra l\'esito', () => {
+    const PM = { gestisce: true, chiude: true, preventivo: true };
+    const PMSENIOR = { ...PM, pmSenior: true };
+    const COMM = { gestisce: false, chiude: false, preventivo: true };
+    expect(azioniPossibili('cr', 'inStima', PM)).toEqual(['inviaPreventivo', 'annulla']);
+    expect(azioniPossibili('cr', 'inStima', TL)).toEqual(['annulla']);
+    expect(azioniPossibili('cr', 'inApprovazione', PM)).toEqual(['annulla']);
+    expect(azioniPossibili('cr', 'inApprovazione', PMSENIOR)).toEqual(['approvaStima', 'respingiStima', 'annulla']);
+    expect(azioniPossibili('cr', 'preventivoInviato', COMM)).toEqual(['accettata', 'rifiutata']);
+    expect(azioniPossibili('cr', 'preventivoInviato', PM)).toEqual(['accettata', 'rifiutata', 'riapriStima', 'annulla']);
+    expect(azioniPossibili('evolutiva', 'inStima', PMSENIOR)).toEqual(['annulla']);
+    expect(() => controllaPassaggio('rifiutata', 'cr', 'preventivoInviato', {})).toThrow(BadRequestException);
+    expect(controllaPassaggio('accettata', 'cr', 'preventivoInviato', {})).toEqual({ a: 'approvata', motivo: null });
   });
 });

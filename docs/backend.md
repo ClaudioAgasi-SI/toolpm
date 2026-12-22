@@ -598,7 +598,15 @@ Sezioni Change request, Richieste evolutive, Bug fixing e Assistenza; analisi in
   | PATCH | `/api/richieste/:id/lavorazione` | TL, PM e PMSenior del progetto, richiesta non chiusa | Risorse (dopo la presa in carico), stima e data prevista; aggiorna anche l'attività |
   | GET | `/api/richieste/risorse` | `vedereRichieste` | Risorse attive da assegnare |
 
-  Nella pagina (`GET /api/richieste/:id`) anche `azioni`, `stimaGiorni`, `risoltaIl`, `chiusura`, `annullamento`, `daChiudere` e `lavorazione` {attivita, giornate di tutte le righe non respinte, giornate approvate, `costoCentesimi` delle approvate solo a chi vede gli euro}; nell'elenco `daChiudere`.
+- **Stima e preventivo delle CR (blocco H3).** `preventivo.ts` (puro, con test; scelta tecnica T2): la stima sta nella richiesta (`stima`: gruppi e voci come le offerte, contingenza, sconto, prezzo a corpo, condizioni, totali e tariffe fotografati, `numero` della versione) e usa `offerte/stima.ts` e `offerte/calcoli.ts` sempre a corpo, con le tariffe di `ListinoService.tariffePerStima` per il cliente del progetto. `leggiModificheStima` (gruppi e voci a chi gestisce, contingenza e condizioni al PM e al PMSenior, sconto e prezzo a corpo solo a chi vede gli euro: 403 altrimenti), `problemiPreventivo`, `serveApprovazione` (sotto il margine minimo del parametro `offerte`, se non lo manda un PMSenior), `vistaStima` (forma di una revisione d'offerta, per la stessa griglia), `documentoPreventivo` (Word con `offerte/word.ts`, senza costi né margini). Passaggi nuovi in `ciclo.ts`, solo CR: `inviaPreventivo` (PM e PMSenior; fotografa le tariffe; in approvazione o preventivo inviato; nota obbligatoria al PMSenior sotto il margine), `approvaStima` e `respingiStima` (PMSenior, con nota o motivo), `accettata` (con `riferimento`; la stima dell'attività diventa le giornate con contingenza) e `rifiutata` (motivo) da PM, PMSenior e commerciale del cliente, `riapriStima` (motivo; la versione corrente passa in `stimeRifiutate`, il numero cresce).
+
+  | Metodo | Percorso | Chi | Descrizione |
+  |---|---|---|---|
+  | PUT | `/api/richieste/:id/stima` | TL, PM, PMSenior del progetto (vedi sopra) | Salva la stima della CR in stima, con la `versione` (409 se superata) |
+  | GET | `/api/richieste/:id/preventivo.docx` | chi vede gli euro, dopo l'invio | Preventivo in Word |
+  | GET | `/api/richieste/ruoli` | `vedereRichieste` | Ruoli attivi per le voci della stima |
+
+  Nella pagina (`GET /api/richieste/:id`) anche `azioni`, `stimaGiorni`, `risoltaIl`, `chiusura`, `annullamento`, `daChiudere` e `lavorazione` {attivita, giornate di tutte le righe non respinte, giornate approvate, `costoCentesimi` delle approvate solo a chi vede gli euro}; nell'elenco `daChiudere`. Per le CR anche `stima` (con gli importi solo a chi vede gli euro), `preventivo` {numero, inviatoIl, approvazioneInterna, esitoCliente, validitaGiorni, precedenti} e i permessi `stima`, `stimaCompleta`, `word`.
 
 ### Health — `/api/health`
 

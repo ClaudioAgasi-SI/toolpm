@@ -1,5 +1,9 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import type { VoceAnagrafica } from '../comuni/modelli';
+import { PulsanteScarica } from '../consuntivazione/pulsante-scarica';
+import type { DatiRevisione, PermessiOfferta, Revisione } from '../offerte/modelli';
+import { StimaOfferta } from '../offerte/stima-offerta';
 import { RouterLink } from '@angular/router';
 import { descriviModifica, NOMI_OPERAZIONE, quando } from '../consuntivazione/storico-testi';
 import { messaggioErrore } from '../core/errori';
@@ -39,6 +43,7 @@ const campiDa = (r: Richiesta): CampiRichiesta => ({
 interface PassaggioAperto {
   azione: Azione;
   motivo: string;
+  riferimento: string;
   assegnati: Set<string>;
   stimaGiorni: number | null;
   previstaIl: string;
@@ -58,7 +63,7 @@ interface LavorazioneAperta {
  */
 @Component({
   selector: 'app-richiesta-pagina',
-  imports: [FormsModule, RouterLink, ModuloRichiesta],
+  imports: [FormsModule, RouterLink, ModuloRichiesta, StimaOfferta, PulsanteScarica],
   template: `
     <p class="naviga"><a routerLink="/richieste">← Richieste</a></p>
     @if (errore() && !r()) {
@@ -82,7 +87,7 @@ interface LavorazioneAperta {
       @if (r.azioni.length) {
         <div class="azioni-stato">
           @for (a of r.azioni; track a) {
-            <button type="button" [attr.data-azione]="a" [class.primario]="a !== 'annulla' && a !== 'riapri'" [disabled]="inCorso()" (click)="apriPassaggio(a, r)">
+            <button type="button" [attr.data-azione]="a" [class.primario]="!secondarie.includes(a)" [disabled]="inCorso() || !stimaPulita()" (click)="apriPassaggio(a, r)">
               {{ azioni[a].nome }}
             </button>
           }
@@ -106,9 +111,12 @@ interface LavorazioneAperta {
               <label>Prevista per il <input type="date" name="previstaIl" [(ngModel)]="pa.previstaIl" /></label>
             </div>
           }
+          @if (pa.azione === 'accettata') {
+            <label class="motivo">Riferimento dell'approvazione <input name="riferimento" maxlength="500" placeholder="es. mail del cliente del 10/01" [(ngModel)]="pa.riferimento" /></label>
+          }
           @if (azioni[pa.azione].motivo !== 'no') {
             <label class="motivo">
-              Motivo{{ azioni[pa.azione].motivo === 'facoltativo' ? ' (facoltativo)' : '' }}
+              {{ azioni[pa.azione].etichettaMotivo ?? 'Motivo' }}{{ azioni[pa.azione].motivo === 'facoltativo' && !azioni[pa.azione].etichettaMotivo ? ' (facoltativo)' : '' }}
               <textarea name="motivo" rows="2" maxlength="1000" [(ngModel)]="pa.motivo"></textarea>
             </label>
           }
@@ -130,6 +138,9 @@ interface LavorazioneAperta {
 
       <nav class="linguette">
         <button type="button" [class.attiva]="linguetta() === 'dettaglio'" (click)="linguetta.set('dettaglio')">Dettaglio</button>
+        @if (r.stima) {
+          <button type="button" [class.attiva]="linguetta() === 'stima'" (click)="apriStima()">Stima e preventivo</button>
+        }
         <button type="button" [class.attiva]="linguetta() === 'lavorazione'" (click)="linguetta.set('lavorazione')">Lavorazione</button>
         <button type="button" [class.attiva]="linguetta() === 'storico'" (click)="apriStorico()">Storico</button>
       </nav>
@@ -180,6 +191,58 @@ interface LavorazioneAperta {
             <button type="button" (click)="campi.set(campiDa(r))">Modifica i dati</button>
           }
         }
+      } @else if (linguetta() === 'stima' && r.stima) {
+        @if (r.preventivo; as pv) {
+          <div class="preventivo">
+            <span>Preventivo <strong>versione {{ pv.numero }}</strong></span>
+            @if (pv.inviatoIl) {
+              <span>pronto il {{ quando(pv.inviatoIl) }}</span>
+            } @else if (r.stato === 'inApprovazione') {
+              <span class="da-chiudere">in attesa dell'approvazione di un PMSenior</span>
+            } @else {
+              <span class="tenue">in preparazione</span>
+            }
+            @if (pv.approvazioneInterna?.nota) {
+              <span class="tenue">Nota di approvazione: {{ pv.approvazioneInterna!.nota }}</span>
+            }
+            @if (pv.approvazioneInterna?.motivo) {
+              <span class="tenue">Respinto: {{ pv.approvazioneInterna!.motivo }}</span>
+            }
+            @if (pv.esitoCliente; as e) {
+              <span>
+                {{ e.esito === 'approvata' ? 'Approvato' : 'Rifiutato' }} dal cliente il {{ quando(e.il) }}{{ e.riferimento ? ' · ' + e.riferimento : '' }}{{ e.motivo ? ' · ' + e.motivo : '' }}
+              </span>
+            }
+            @if (r.permessi.word) {
+              <app-pulsante-scarica base="/api/richieste" [percorso]="r._id + '/preventivo.docx'" [voci]="vociWord" etichetta="Scarica" />
+            }
+          </div>
+          @if (pv.precedenti.length) {
+            <p class="tenue precedenti">
+              Versioni precedenti:
+              @for (x of pv.precedenti; track x.numero) {
+                <span>
+                  v{{ x.numero }}: {{ giornate(x.giorni) }} gg{{ x.prezzoCentesimi != null ? ', ' + euro(x.prezzoCentesimi) : '' }}{{ x.esito ? ', ' + (x.esito === 'approvata' ? 'approvata' : 'rifiutata') : '' }}{{ x.motivo ? ' — ' + x.motivo : '' }}
+                </span>
+              }
+            </p>
+          }
+        }
+        <app-stima-offerta
+          [offertaId]="r._id"
+          [revisione]="r.stima"
+          [ruoli]="ruoli()"
+          [permessi]="permessiStima(r)"
+          tipo="corpo"
+          testoBloccato="Preventivo fissato: la stima non si modifica"
+          [salvataggio]="salvaStima"
+          etichettaCondizioni="Condizioni del preventivo (tempi di consegna, esclusioni…)"
+          testoTariffeFisse="fotografate all'invio del preventivo"
+          testoTariffeOggi="dall'invio del preventivo resteranno quelle di quel giorno"
+          (salvata)="stimaSalvata($event)"
+          (pulita)="stimaPulita.set($event)"
+          (ricarica)="carica(r._id)"
+        />
       } @else if (linguetta() === 'lavorazione') {
         <dl class="dati">
           <dt>Attività del progetto</dt>
@@ -293,6 +356,8 @@ interface LavorazioneAperta {
     .motivo { margin-top: 8px; }
     .etichetta-campo { font-size: 0.9rem; color: #5a6478; }
     .scelta-risorse { max-height: 12rem; min-width: 16rem; overflow-y: auto; border: 1px solid #d5dbe7; border-radius: 6px; padding: 0.3rem 0.5rem; margin-top: 4px; display: flex; flex-direction: column; }
+    .preventivo { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 0.75rem; }
+    .precedenti span { margin-left: 8px; }
     .da-chiudere { color: #8a6d00; background: #fff9db; border-radius: 10px; padding: 1px 8px; font-size: 0.8rem; }
     ${STILE_ETICHETTE}
   `,
@@ -303,7 +368,13 @@ export class RichiestaPagina {
   readonly id = input.required<string>();
 
   protected readonly r = signal<Richiesta | null>(null);
-  protected readonly linguetta = signal<'dettaglio' | 'lavorazione' | 'storico'>('dettaglio');
+  protected readonly linguetta = signal<'dettaglio' | 'stima' | 'lavorazione' | 'storico'>('dettaglio');
+  protected readonly ruoli = signal<VoceAnagrafica[]>([]);
+  /** Falso mentre la stima ha modifiche non ancora salvate: i passaggi di stato aspettano. */
+  protected readonly stimaPulita = signal(true);
+  protected readonly secondarie: Azione[] = ['annulla', 'riapri', 'respingiStima', 'rifiutata', 'riapriStima'];
+  protected readonly vociWord = [{ formato: 'docx', etichetta: 'Preventivo in Word (.docx)' }];
+  protected readonly salvaStima = (dati: DatiRevisione) => this.api.salvaStima(this.id(), dati);
   protected readonly passaggio = signal<PassaggioAperto | null>(null);
   protected readonly lavorazione = signal<LavorazioneAperta | null>(null);
   protected readonly risorse = signal<RisorsaDaAssegnare[]>([]);
@@ -334,7 +405,7 @@ export class RichiestaPagina {
     });
   }
 
-  private carica(id: string) {
+  protected carica(id: string) {
     this.errore.set('');
     this.campi.set(null);
     this.passaggio.set(null);
@@ -356,7 +427,7 @@ export class RichiestaPagina {
     this.errore.set('');
     this.lavorazione.set(null);
     if (azione === 'prendiInCarico') this.caricaRisorse();
-    this.passaggio.set({ azione, motivo: '', assegnati: new Set(r.assegnati.map((a) => a._id)), stimaGiorni: r.stimaGiorni, previstaIl: dataCampo(r.previstaIl) });
+    this.passaggio.set({ azione, motivo: '', riferimento: '', assegnati: new Set(r.assegnati.map((a) => a._id)), stimaGiorni: r.stimaGiorni, previstaIl: dataCampo(r.previstaIl) });
   }
 
   protected conferma(r: Richiesta) {
@@ -364,6 +435,7 @@ export class RichiestaPagina {
     if (!pa) return;
     const corpo: Record<string, unknown> = {};
     if (pa.motivo.trim()) corpo['motivo'] = pa.motivo.trim();
+    if (pa.azione === 'accettata' && pa.riferimento.trim()) corpo['riferimento'] = pa.riferimento.trim();
     if (pa.azione === 'prendiInCarico') {
       corpo['assegnatariIds'] = [...pa.assegnati];
       corpo['stimaGiorni'] = pa.stimaGiorni || null;
@@ -377,12 +449,32 @@ export class RichiestaPagina {
         this.r.set(nuova);
         this.passaggio.set(null);
         if (pa.azione === 'prendiInCarico') this.linguetta.set('lavorazione');
+        if (pa.azione === 'avviaStima' || pa.azione === 'riapriStima') this.apriStima();
       },
       error: (e) => {
         this.inCorso.set(false);
         this.errore.set(messaggioErrore(e));
       },
     });
+  }
+
+  protected apriStima() {
+    this.linguetta.set('stima');
+    if (!this.ruoli().length) this.api.ruoli().subscribe({ next: (r) => this.ruoli.set(r) });
+  }
+
+  /** Permessi della griglia di stima (la stessa delle offerte): giornate a chi gestisce, il resto al PM. */
+  protected permessiStima(r: Richiesta): PermessiOfferta {
+    return { modifica: r.permessi.stimaCompleta, stima: r.permessi.stima, vedeEuro: r.permessi.vedeEuro, cambiaResponsabile: false, pmProgetto: false };
+  }
+
+  /**
+   * Dopo un salvataggio della stima la richiesta ha una versione nuova. La stima resta lo stesso oggetto: la
+   * griglia tiene i suoi dati (ricaricarla mentre si scrive farebbe perdere le battute successive).
+   */
+  protected stimaSalvata(st: Revisione) {
+    const r = this.r();
+    if (r) this.r.set({ ...r, versione: st.versione });
   }
 
   protected apriLavorazione(r: Richiesta) {

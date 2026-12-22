@@ -4,21 +4,49 @@ import { corpo, data, elencoObjectId, numero, presente, testo } from '../comuni/
 import type { StatoRichiesta, TipoRichiesta } from './richiesta.js';
 
 /**
- * Ciclo di vita delle richieste (fase 7, blocco H2): passaggi di stato per tipo, chi li fa, motivi e dati della
- * presa in carico. Puro: si testa da solo (ciclo.spec.ts). I passaggi della stima e del preventivo delle CR
- * (in stima → in approvazione → preventivo inviato → approvata o rifiutata) arrivano con il blocco H3.
+ * Ciclo di vita delle richieste (fase 7, blocchi H2 e H3): passaggi di stato per tipo, chi li fa, motivi e dati
+ * della presa in carico. Puro: si testa da solo (ciclo.spec.ts). Le CR passano da stima e preventivo:
+ * in stima → (in approvazione, sotto il margine minimo) → preventivo inviato → approvata o rifiutata.
  */
 
-export const AZIONI = ['avviaStima', 'prendiInCarico', 'attesaCliente', 'ripresa', 'risolta', 'riapri', 'chiudi', 'annulla'] as const;
+export const AZIONI = [
+  'avviaStima',
+  'inviaPreventivo',
+  'approvaStima',
+  'respingiStima',
+  'accettata',
+  'rifiutata',
+  'riapriStima',
+  'prendiInCarico',
+  'attesaCliente',
+  'ripresa',
+  'risolta',
+  'riapri',
+  'chiudi',
+  'annulla',
+] as const;
 export type Azione = (typeof AZIONI)[number];
+
+/**
+ * Chi fa il passaggio: `gestisce` = TL, PM del progetto e PMSenior; `chiude` = PM del progetto e PMSenior;
+ * `pmSenior` = solo PMSenior; `preventivo` = PM del progetto, PMSenior e commerciale del cliente.
+ */
+type Chi = 'gestisce' | 'chiude' | 'pmSenior' | 'preventivo';
+
+export interface PermessiCiclo {
+  gestisce: boolean;
+  chiude: boolean;
+  pmSenior?: boolean;
+  preventivo?: boolean;
+}
 
 interface Passaggio {
   da: readonly StatoRichiesta[];
   a: StatoRichiesta;
   /** Tipi per cui vale; assente = tutti. */
   tipi?: readonly TipoRichiesta[];
-  /** Serve il permesso di chiudere (PM del progetto e PMSenior) invece di quello di gestire (anche il TL). */
-  chiude?: boolean;
+  /** Di base `gestisce`. */
+  chi?: Chi;
   motivo: 'obbligatorio' | 'facoltativo' | 'no';
 }
 
@@ -27,19 +55,35 @@ const NON_FINALI: readonly StatoRichiesta[] = ['nuova', 'inStima', 'inApprovazio
 export const PASSAGGI: Record<Azione, Passaggio> = {
   // Solo le CR passano dalla stima; RE, BF e AS si prendono in carico subito.
   avviaStima: { da: ['nuova'], a: 'inStima', tipi: ['cr'], motivo: 'no' },
+  // Il PM manda il preventivo; sotto il margine minimo va prima a un PMSenior (decisione 5): lo stato di arrivo
+  // lo decide il servizio (in approvazione oppure preventivo inviato).
+  inviaPreventivo: { da: ['inStima'], a: 'preventivoInviato', tipi: ['cr'], chi: 'chiude', motivo: 'facoltativo' },
+  approvaStima: { da: ['inApprovazione'], a: 'preventivoInviato', tipi: ['cr'], chi: 'pmSenior', motivo: 'obbligatorio' },
+  respingiStima: { da: ['inApprovazione'], a: 'inStima', tipi: ['cr'], chi: 'pmSenior', motivo: 'obbligatorio' },
+  // Esito del cliente.
+  accettata: { da: ['preventivoInviato'], a: 'approvata', tipi: ['cr'], chi: 'preventivo', motivo: 'facoltativo' },
+  rifiutata: { da: ['preventivoInviato'], a: 'rifiutata', tipi: ['cr'], chi: 'preventivo', motivo: 'obbligatorio' },
+  // Il cliente chiede modifiche o ha rifiutato: si corregge la stima e si rimanda; la versione precedente resta.
+  riapriStima: { da: ['preventivoInviato', 'rifiutata'], a: 'inStima', tipi: ['cr'], chi: 'chiude', motivo: 'obbligatorio' },
   prendiInCarico: { da: ['nuova', 'approvata'], a: 'inLavorazione', motivo: 'no' },
   attesaCliente: { da: ['inLavorazione'], a: 'inAttesaCliente', tipi: ['assistenza'], motivo: 'facoltativo' },
   ripresa: { da: ['inAttesaCliente'], a: 'inLavorazione', tipi: ['assistenza'], motivo: 'no' },
   risolta: { da: ['inLavorazione'], a: 'risolta', motivo: 'facoltativo' },
   // Il cliente segnala che non va: si riapre la stessa richiesta (analisi, "Regole comuni").
   riapri: { da: ['risolta'], a: 'inLavorazione', motivo: 'obbligatorio' },
-  chiudi: { da: ['risolta'], a: 'chiusa', chiude: true, motivo: 'facoltativo' },
+  chiudi: { da: ['risolta'], a: 'chiusa', chi: 'chiude', motivo: 'facoltativo' },
   annulla: { da: NON_FINALI, a: 'annullata', motivo: 'obbligatorio' },
 };
 
 /** Nome del passaggio, per i messaggi e lo Storico. */
 export const NOMI_AZIONE: Record<Azione, string> = {
   avviaStima: 'Avvia la stima',
+  inviaPreventivo: 'Invia il preventivo',
+  approvaStima: 'Approva il preventivo',
+  respingiStima: 'Respingi il preventivo',
+  accettata: 'Approvata dal cliente',
+  rifiutata: 'Rifiutata dal cliente',
+  riapriStima: 'Riapri la stima',
   prendiInCarico: 'Prendi in carico',
   attesaCliente: 'In attesa del cliente',
   ripresa: 'Riprendi',
@@ -58,9 +102,12 @@ function ammessa(azione: Azione, tipo: TipoRichiesta, stato: StatoRichiesta): bo
 }
 
 /** Passaggi che chi legge può fare ora, nell'ordine in cui li mostra la pagina. */
-export function azioniPossibili(tipo: TipoRichiesta, stato: StatoRichiesta, permessi: { gestisce: boolean; chiude: boolean }): Azione[] {
-  return AZIONI.filter((a) => ammessa(a, tipo, stato) && (PASSAGGI[a].chiude ? permessi.chiude : permessi.gestisce));
+export function azioniPossibili(tipo: TipoRichiesta, stato: StatoRichiesta, permessi: PermessiCiclo): Azione[] {
+  return AZIONI.filter((a) => ammessa(a, tipo, stato) && Boolean(permessi[PASSAGGI[a].chi ?? 'gestisce']));
 }
+
+/** Tutti i permessi: per sapere se un passaggio è possibile dallo stato, prima di guardare chi lo chiede. */
+export const TUTTI_I_PERMESSI: PermessiCiclo = { gestisce: true, chiude: true, pmSenior: true, preventivo: true };
 
 /** Controlla il passaggio (409 se non è ammesso dallo stato attuale) e legge il motivo. */
 export function controllaPassaggio(azione: Azione, tipo: TipoRichiesta, stato: StatoRichiesta, body: unknown): { a: StatoRichiesta; motivo: string | null } {

@@ -4,7 +4,9 @@ import mongoose, { type Connection, type Model } from 'mongoose';
 import { Attivita, Progetto } from '../comuni/schemi/progetto.schema.js';
 import { idRotta } from '../comuni/validazione.js';
 import {
+  approvaStimaSottoMargine,
   chiudeRichiesta,
+  gestiscePreventivo,
   ePMSenior,
   gestisceRichiesta,
   type ProgettoPerFatturazione,
@@ -33,6 +35,10 @@ export interface PermessiRichieste {
   gestisce: boolean;
   chiude: boolean;
   vedeEuro: boolean;
+  /** PMSenior: approva i preventivi sotto il margine minimo (decisione 5). */
+  pmSenior: boolean;
+  /** Manda il preventivo e ne registra l'esito: PM del progetto, PMSenior, commerciale del cliente. */
+  preventivo: boolean;
 }
 
 const CAMPI_PROGETTO = { codice: 1, titolo: 1, clienteId: 1, approvatori: 1, stato: 1 } as const;
@@ -74,6 +80,8 @@ export class AccessoRichiesteService {
       gestisce: gestisceRichiesta(s, p),
       chiude: chiudeRichiesta(s, p),
       vedeEuro: vedeEuroRichiesta(s, p, clienti),
+      pmSenior: approvaStimaSottoMargine(s),
+      preventivo: gestiscePreventivo(s, p, clienti),
     };
   }
 

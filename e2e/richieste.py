@@ -12,13 +12,18 @@ nascosta finché non si chiede di mostrare quelle nate dalle richieste, e non si
 ma non può chiuderlo; pina lo riapre (il motivo è obbligatorio), tito lo risolve di nuovo e pina lo chiude: l'attività
 si chiude. pina avvia la stima della CR; registra un ticket di assistenza, lo prende in carico, lo mette in attesa del
 cliente, lo riprende e lo annulla con il motivo; nello storico del BF i passaggi.
+H3 (con i ruoli e le tariffe di backend/scripts/e2e-offerte.mjs, sara PMSenior): tito stima la CR (4 gg di
+sviluppatore senior) senza vedere importi; pina vede costo 1.120,00 €, prezzo 1.920,00 €, margine 41,7%, manda il
+preventivo e lo scarica in Word; registra l'approvazione del cliente e prende in carico la CR con la stima di 4 gg.
 
 Prima: database preparato con backend/scripts/e2e-prepara.mjs, backend e frontend avviati (e2e/README.md).
 Uso:  python3 e2e/richieste.py      (BASE=http://localhost:4201/toolpm, CHROME=/usr/bin/google-chrome)
 """
 import datetime
+import io
 import os
 import re
+import zipfile
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -237,6 +242,61 @@ with sync_playwright() as pw:
     p.fill('textarea[name=motivo]', 'Problema della rete del cliente')
     p.get_by_role('button', name='Conferma').click()
     expect(p.locator('.intestazione .stato-ric')).to_have_text('Annullata')
+
+    passo('H3 tito stima la CR in giornate, senza importi')
+    entra(p, 'tito')
+    p.goto(f'{BASE}/richieste')
+    p.get_by_role('link', name=f'CR-{anno}-0001').click()
+    p.get_by_role('button', name='Stima e preventivo').click()
+    expect(p.locator('aside.riquadro')).to_have_count(0)
+    expect(p.locator('input[name=contingenza]')).to_be_disabled()
+    p.get_by_role('button', name='+ Gruppo').click()
+    gruppo = p.locator('.gruppo').first
+    gruppo.locator('input.nome-gruppo').fill('Sviluppo export')
+    scelta = gruppo.locator('table.voci tbody tr').first.locator('select')
+    scelta.select_option(scelta.locator('option', has_text=re.compile('^P-SS ')).get_attribute('value'))
+    gruppo.locator('table.voci tbody tr').first.locator('input[type=number]').fill('4')
+    expect(p.locator('.salvataggio')).to_have_text('Salvato', timeout=10_000)
+    expect(p.locator('.totale-generale')).to_contain_text('4 gg')
+    expect(p.locator('button[data-azione=inviaPreventivo]')).to_have_count(0)
+
+    passo('H3 pina vede costo, prezzo e margine, manda il preventivo e lo scarica in Word')
+    entra(p, 'pina')
+    p.goto(f'{BASE}/richieste')
+    p.get_by_role('link', name=f'CR-{anno}-0001').click()
+    p.get_by_role('button', name='Stima e preventivo').click()
+    riquadro = p.locator('aside.riquadro')
+    expect(riquadro).to_contain_text('1.120,00 €')
+    expect(riquadro).to_contain_text('1.920,00 €')
+    expect(riquadro).to_contain_text('41,7%')
+    p.fill('textarea[name=condizioni]', 'Consegna entro 10 giorni lavorativi dall\'approvazione.')
+    expect(p.locator('.salvataggio')).to_have_text('Salvato', timeout=10_000)
+    p.get_by_role('button', name='Invia il preventivo').click()
+    p.get_by_role('button', name='Conferma').click()
+    expect(p.locator('.intestazione .stato-ric')).to_have_text('Preventivo inviato')
+    p.get_by_role('button', name='Stima e preventivo').click()
+    expect(p.locator('.preventivo')).to_contain_text('versione 1')
+    expect(p.locator('input[name=contingenza]')).to_be_disabled()
+    p.locator('.preventivo').get_by_role('button', name=re.compile('^Scarica')).click()
+    with p.expect_download() as scaricato:
+        p.get_by_role('menuitem', name='Preventivo in Word (.docx)').click()
+    assert scaricato.value.suggested_filename == f'CR-{anno}-0001.docx', scaricato.value.suggested_filename
+    with open(scaricato.value.path(), 'rb') as f:
+        testo_word = zipfile.ZipFile(io.BytesIO(f.read())).read('word/document.xml').decode()
+    assert '1.920,00 €' in testo_word and 'Consegna entro 10 giorni' in testo_word and '1.120' not in testo_word
+
+    passo('H3 pina registra l\'approvazione del cliente e prende in carico la CR')
+    p.get_by_role('button', name='Approvata dal cliente').click()
+    p.fill('input[name=riferimento]', 'Mail del cliente di oggi')
+    p.get_by_role('button', name='Conferma').click()
+    expect(p.locator('.intestazione .stato-ric')).to_have_text('Approvata')
+    p.get_by_role('button', name='Prendi in carico').click()
+    expect(p.locator('input[name=stimaGiorni]')).to_have_value('4')
+    p.locator('.scelta-risorse label', has_text='Rita').locator('input').check()
+    p.get_by_role('button', name='Conferma').click()
+    expect(p.locator('.dati')).to_contain_text(f'CR-{anno}-0001 · aperta alle ore')
+    expect(p.locator('.dati')).to_contain_text('4 gg')
+    p.screenshot(path=f'{SCREENSHOT}/richieste-h3.png', full_page=True)
 
     passo('H1 carlo trova le richieste nello Storico')
     entra(p, 'carlo')

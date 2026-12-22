@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import type { Observable } from 'rxjs';
 import type { VoceAnagrafica } from '../comuni/modelli';
 import { inCentesimi, inEuro } from '../comuni/modelli';
 import { messaggioErrore } from '../core/errori';
@@ -168,7 +169,7 @@ const ATTESA_MS = 800;
         }
 
         <label class="condizioni">
-          Condizioni (testo per il documento d'offerta)
+          {{ etichettaCondizioni() }}
           <textarea name="condizioni" rows="3" maxlength="20000" [(ngModel)]="condizioni" (ngModelChange)="cambiato()" [disabled]="!completo()"></textarea>
         </label>
       </section>
@@ -206,7 +207,7 @@ const ATTESA_MS = 800;
           @if (revisione().sottoMargineMinimo) {
             <p class="pallino avviso" data-tono="attenzione">Sotto il margine minimo del {{ revisione().margineMinimoPercento }}%: l'approvazione chiederà una nota.</p>
           }
-          @if (tipo() === 'corpo' && prezzoACorpo == null && totali().prezzoCalcolatoCentesimi != null) {
+          @if (completo() && tipo() === 'corpo' && prezzoACorpo == null && totali().prezzoCalcolatoCentesimi != null) {
             <p class="tenue">A corpo il prezzo calcolato è una proposta: inserisci il prezzo deciso.</p>
           }
           @if (senzaCosto().length) {
@@ -216,9 +217,9 @@ const ATTESA_MS = 800;
             <p class="pallino avviso" data-tono="attenzione">Senza tariffa di vendita: {{ senzaVendita().join(', ') }}</p>
           }
           @if (revisione().dataRiferimento) {
-            <p class="nota">Tariffe del {{ dataIt(revisione().dataRiferimento) }}, fotografate all'invio in approvazione: un cambio di listino non le tocca.</p>
+            <p class="nota">Tariffe del {{ dataIt(revisione().dataRiferimento) }}, {{ testoTariffeFisse() }}: un cambio di listino non le tocca.</p>
           } @else {
-            <p class="nota">Tariffe valide oggi; dall'invio in approvazione resteranno quelle di quel giorno.</p>
+            <p class="nota">Tariffe valide oggi; {{ testoTariffeOggi() }}.</p>
           }
         </aside>
       }
@@ -271,6 +272,18 @@ export class StimaOfferta {
   readonly salvata = output<Revisione>();
   /** Vero quando non ci sono modifiche in attesa di salvataggio (la barra di stato aspetta prima dell'invio). */
   readonly pulita = output<boolean>();
+  /**
+   * Salvataggio alternativo (fase 7, H3: la stima di una change request sta nella richiesta). Assente = la revisione
+   * dell'offerta `offertaId`.
+   */
+  readonly salvataggio = input<((dati: DatiRevisione) => Observable<Revisione>) | undefined>(undefined);
+  /** Testo dello stato quando la stima non si modifica più (di base "Revisione inviata: non si modifica"). */
+  readonly testoBloccato = input<string | undefined>(undefined);
+  /** Testo sopra il campo delle condizioni. */
+  readonly etichettaCondizioni = input("Condizioni (testo per il documento d'offerta)");
+  /** Note del riquadro sulle tariffe: fotografate (dopo il passaggio che le fissa) e valide oggi (prima). */
+  readonly testoTariffeFisse = input("fotografate all'invio in approvazione");
+  readonly testoTariffeOggi = input("dall'invio in approvazione resteranno quelle di quel giorno");
 
   protected readonly euro = euro;
   protected readonly giorniTesto = giorniTesto;
@@ -298,7 +311,7 @@ export class StimaOfferta {
   protected readonly senzaCosto = computed(() => (this.totali().ruoliSenzaCosto ?? []).map((id) => this.nomeRuolo(id)));
   protected readonly senzaVendita = computed(() => (this.totali().ruoliSenzaVendita ?? []).map((id) => this.nomeRuolo(id)));
   protected readonly testoStato = computed(() => {
-    if (!this.modificabile()) return this.revisione().stato === 'bozza' ? 'Sola lettura' : `Revisione ${NOMI_STATO_REVISIONE[this.revisione().stato].toLowerCase()}: non si modifica`;
+    if (!this.modificabile()) return this.revisione().stato === 'bozza' ? 'Sola lettura' : this.testoBloccato() ?? `Revisione ${NOMI_STATO_REVISIONE[this.revisione().stato].toLowerCase()}: non si modifica`;
     return { salvato: 'Salvato', modificato: 'Modifiche da salvare…', inCorso: 'Salvataggio…', daCorreggere: 'Da correggere', errore: 'Non salvato', conflitto: 'Non salvato' }[this.stato()];
   });
 
@@ -401,7 +414,8 @@ export class StimaOfferta {
     }
     this.inVolo = true;
     this.stato.set('inCorso');
-    this.api.salvaRevisione(this.offertaId(), this.revisione().numero, dati).subscribe({
+    const altro = this.salvataggio();
+    (altro ? altro(dati) : this.api.salvaRevisione(this.offertaId(), this.revisione().numero, dati)).subscribe({
       next: (r) => {
         this.inVolo = false;
         this.versione = r.versione;

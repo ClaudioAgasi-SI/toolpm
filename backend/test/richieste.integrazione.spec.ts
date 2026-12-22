@@ -6,6 +6,8 @@
  *     filtri e contatori, pagina, modifica con versione, storico.
  * H2: passaggi di stato per tipo e per profilo, presa in carico che crea l'attività del progetto, risorse e stima,
  *     chiusura e riapertura dell'attività, ore consuntivate, attività bloccata nelle Anagrafiche.
+ * H3: stima della CR (giornate al TL, importi al PM), invio del preventivo con le tariffe fotografate, approvazione
+ *     del PMSenior sotto il margine minimo, Word, esito del cliente, riapertura con la versione precedente.
  *
  * Si esegue solo se è impostata MONGODB_URI_TEST, es.:
  *   MONGODB_URI_TEST="mongodb://localhost:27017/?directConnection=true" npm test
@@ -425,6 +427,124 @@ describe.skipIf(!URI_BASE)('Richieste evolutive (fase 7) con MongoDB vero', () =
       const riga = ((await get('paola', '?tipo=re&stato=risolta')).body.righe as { numero: string; daChiudere: boolean }[]).find((x) => x.numero === re.numero);
       expect(riga!.daChiudere).toBe(true);
       expect(((await get('paola', '/risorse')).body as { nome: string }[]).map((x) => x.nome)).toContain('RITA rita');
+    });
+  });
+
+  describe('H3 — stima e preventivo delle CR', () => {
+    let port: string;
+    let svil: string;
+    const post = (chi: string, path: string, body: object = {}) => api().post(`/api/richieste${path}`).set('Cookie', cookie[chi]).send(body);
+    const put = (chi: string, path: string, body: object) => api().put(`/api/richieste${path}`).set('Cookie', cookie[chi]).send(body);
+    const get = (chi: string, path: string) => api().get(`/api/richieste${path}`).set('Cookie', cookie[chi]);
+
+    beforeAll(async () => {
+      port = String((await db.collection('progetti').findOne({ codice: 'PORT' }))!._id);
+      const ordinaria = await db.collection('tipologie_costo').findOne({ codice: 'ORDINARIA' });
+      const id = (await db.collection('ruoli').insertOne({ codice: 'SVIL', descrizione: 'Sviluppatore', attivo: true })).insertedId;
+      svil = id.toHexString();
+      // Costo 30 €/h (240 €/giorno di 8 ore), vendita 450 €/giorno.
+      await db.collection('tariffe_standard').insertOne({ ruoloId: id, tipologiaId: ordinaria!._id, validoDal: new Date('2020-01-01'), validoAl: null, centesimiOra: 3000 });
+      await db.collection('listino_vendita').insertOne({ ruoloId: id, clienteId: null, validoDal: new Date('2020-01-01'), validoAl: null, centesimiGiorno: 45000 });
+    });
+
+    it('stima, preventivo, rifiuto, nuova versione sotto il margine, approvazione del PMSenior, esito e presa in carico', async () => {
+      const cr = (await post('paola', '', { tipo: 'cr', progettoId: port, titolo: 'Export ordini in Excel', descrizione: 'Un pulsante per scaricare gli ordini', priorita: 'media', origine: 'mail' })).body as { _id: string; numero: string };
+      expect((await post('tito', `/${cr._id}/azioni/avviaStima`)).body).toMatchObject({ stato: 'inStima', permessi: { stima: true, stimaCompleta: false, word: false } });
+      const v = () => get('paola', `/${cr._id}`).then((x) => x.body.versione as number);
+      expect(((await get('paola', '/ruoli')).body as { codice: string }[]).map((x) => x.codice)).toContain('SVIL');
+
+      // Il TL scrive le giornate, non contingenza né importi; non vede euro.
+      const gruppi = [{ nome: 'Sviluppo', voci: [{ ruoloId: svil, giorni: 10 }] }];
+      expect((await put('tito', `/${cr._id}/stima`, { versione: await v(), gruppi, contingenzaPercento: 10 })).status).toBe(403);
+      const tl = await put('tito', `/${cr._id}/stima`, { versione: await v(), gruppi });
+      expect(tl.status).toBe(200);
+      expect(tl.body.totali).toEqual({ perRuolo: [{ ruoloId: svil, giorni: 10, giorniConContingenza: 10 }], perGruppo: [{ nome: 'Sviluppo', giorni: 10, giorniConContingenza: 10 }], giorni: 10, giorniConContingenza: 10 });
+      expect(tl.body.scontoPercento).toBeUndefined();
+      expect((await put('tito', `/${cr._id}/stima`, { versione: 1, gruppi })).status).toBe(409);
+      expect((await put('tito', `/${cr._id}/stima`, { versione: await v(), gruppi: [{ nome: 'X', voci: [{ ruoloId: svil, giorni: 1.3 }] }] })).status).toBe(400);
+      expect((await post('tito', `/${cr._id}/azioni/inviaPreventivo`)).status).toBe(403);
+
+      // Il PM: contingenza 10% → 11 gg, costo 2.640 €, prezzo da listino 4.950 €, margine 46,7%.
+      const pm = await put('paola', `/${cr._id}/stima`, { versione: await v(), contingenzaPercento: 10, scontoPercento: 0, condizioni: 'Consegna entro 10 giorni lavorativi.' });
+      expect(pm.body.totali).toMatchObject({ giorniConContingenza: 11, costoCentesimi: 264000, prezzoCentesimi: 495000, margineCentesimi: 231000, marginePercento: 46.7 });
+      expect(pm.body.sottoMargineMinimo).toBe(false);
+
+      // Sopra il margine minimo il PM manda da solo: tariffe fotografate.
+      const inviata = await post('paola', `/${cr._id}/azioni/inviaPreventivo`);
+      expect(inviata.body).toMatchObject({ stato: 'preventivoInviato', permessi: { word: true }, preventivo: { numero: 1, approvazioneInterna: { nota: null } } });
+      expect(inviata.body.preventivo.inviatoIl).toBeTruthy();
+      expect((await put('paola', `/${cr._id}/stima`, { versione: await v(), scontoPercento: 5 })).status).toBe(409);
+      await db.collection('listino_vendita').updateOne({ ruoloId: new mongoose.Types.ObjectId(svil) }, { $set: { centesimiGiorno: 99900 } });
+      expect((await get('paola', `/${cr._id}`)).body.stima.totali.prezzoCentesimi).toBe(495000);
+      await db.collection('listino_vendita').updateOne({ ruoloId: new mongoose.Types.ObjectId(svil) }, { $set: { centesimiGiorno: 45000 } });
+
+      const word = await api().get(`/api/richieste/${cr._id}/preventivo.docx`).set('Cookie', cookie.paola).buffer(true).parse((res, cb) => {
+        const parti: Buffer[] = [];
+        res.on('data', (c: Buffer) => parti.push(c));
+        res.on('end', () => cb(null, Buffer.concat(parti)));
+      });
+      expect(word.status).toBe(200);
+      expect(String(word.headers['content-disposition'])).toContain(`${cr.numero}.docx`);
+      const { default: JSZip } = await import('jszip');
+      const xml = await (await JSZip.loadAsync(word.body as Buffer)).file('word/document.xml')!.async('string');
+      expect(xml).toContain('4.950,00 €');
+      expect(xml).toContain('Consegna entro 10 giorni lavorativi.');
+      expect(xml).not.toContain('2.640');
+      expect((await api().get(`/api/richieste/${cr._id}/preventivo.docx`).set('Cookie', cookie.tito)).status).toBe(403);
+
+      // Il cliente rifiuta (motivo obbligatorio); il PM riapre la stima: la versione 1 resta.
+      expect((await post('cora', `/${cr._id}/azioni/rifiutata`)).status).toBe(400);
+      expect((await post('cora', `/${cr._id}/azioni/rifiutata`, { motivo: 'Troppo caro' })).body).toMatchObject({ stato: 'rifiutata', preventivo: { esitoCliente: { esito: 'rifiutata', motivo: 'Troppo caro' } } });
+      expect((await post('tito', `/${cr._id}/azioni/riapriStima`, { motivo: 'Rivediamo il prezzo' })).status).toBe(403);
+      const riaperta = await post('paola', `/${cr._id}/azioni/riapriStima`, { motivo: 'Rivediamo il prezzo' });
+      expect(riaperta.body).toMatchObject({ stato: 'inStima', preventivo: { numero: 2, esitoCliente: null, precedenti: [{ numero: 1, giorni: 11, prezzoCentesimi: 495000, esito: 'rifiutata', motivo: 'Rivediamo il prezzo' }] } });
+      expect((await get('tito', `/${cr._id}`)).body.preventivo.precedenti[0].prezzoCentesimi).toBeUndefined();
+
+      // Prezzo a corpo 3.000 €: margine 12%, sotto il 25% → al PMSenior.
+      const sotto = await put('paola', `/${cr._id}/stima`, { versione: await v(), prezzoACorpoCentesimi: 300000 });
+      expect(sotto.body).toMatchObject({ sottoMargineMinimo: true, totali: { prezzoCentesimi: 300000, marginePercento: 12 } });
+      expect((await post('paola', `/${cr._id}/azioni/inviaPreventivo`)).body).toMatchObject({ stato: 'inApprovazione', permessi: { word: false } });
+      expect((await post('paola', `/${cr._id}/azioni/approvaStima`, { motivo: 'ok' })).status).toBe(403);
+      expect((await post('sara', `/${cr._id}/azioni/approvaStima`)).status).toBe(400);
+      const approvata = await post('sara', `/${cr._id}/azioni/approvaStima`, { motivo: 'Cliente strategico' });
+      expect(approvata.body).toMatchObject({ stato: 'preventivoInviato', preventivo: { numero: 2, approvazioneInterna: { nota: 'Cliente strategico' } } });
+
+      // Il commerciale registra l'approvazione del cliente: la stima diventa quella dell'attività.
+      const ok = await post('cora', `/${cr._id}/azioni/accettata`, { riferimento: 'Mail del 10 gennaio' });
+      expect(ok.body).toMatchObject({ stato: 'approvata', stimaGiorni: 11, preventivo: { esitoCliente: { esito: 'approvata', riferimento: 'Mail del 10 gennaio' } }, azioni: [] });
+      const presa = await post('paola', `/${cr._id}/azioni/prendiInCarico`, { assegnatariIds: [String(risorsa.rita)] });
+      expect(presa.body).toMatchObject({ stato: 'inLavorazione', lavorazione: { attivita: { stimaGiorni: 11 } } });
+
+      const operazioni = ((await get('paola', `/${cr._id}/storico`)).body as { operazione: string }[]).map((x) => x.operazione).reverse();
+      expect(operazioni).toEqual([
+        'creazione',
+        'richiesta: avviaStima',
+        'richiesta: stima',
+        'richiesta: stima',
+        'richiesta: inviaPreventivo',
+        'richiesta: rifiutata',
+        'richiesta: riapriStima',
+        'richiesta: stima',
+        'richiesta: inviaPreventivo',
+        'richiesta: approvaStima',
+        'richiesta: accettata',
+        'richiesta: prendiInCarico',
+      ]);
+    });
+
+    it('la stima è solo delle CR; il PMSenior sotto il margine manda direttamente con la nota', async () => {
+      const bf = (await post('paola', '', { tipo: 'bugFixing', progettoId: port, titolo: 'Bug', priorita: 'media', origine: 'mail' })).body as { _id: string; versione: number };
+      expect((await put('paola', `/${bf._id}/stima`, { versione: bf.versione, gruppi: [] })).status).toBe(400);
+      const cr = (await post('sara', '', { tipo: 'cr', progettoId: port, titolo: 'Piccola CR', priorita: 'bassa', origine: 'riunione' })).body as { _id: string };
+      await post('sara', `/${cr._id}/azioni/avviaStima`);
+      const ver = async () => (await get('sara', `/${cr._id}`)).body.versione as number;
+      expect((await post('sara', `/${cr._id}/azioni/inviaPreventivo`)).status).toBe(400);
+      await put('sara', `/${cr._id}/stima`, { versione: await ver(), gruppi: [{ nome: 'Lavoro', voci: [{ ruoloId: svil, giorni: 2 }] }], prezzoACorpoCentesimi: 50000 });
+      expect((await post('sara', `/${cr._id}/azioni/inviaPreventivo`)).status).toBe(400);
+      expect((await post('sara', `/${cr._id}/azioni/inviaPreventivo`, { motivo: 'Prezzo di favore concordato' })).body).toMatchObject({
+        stato: 'preventivoInviato',
+        preventivo: { approvazioneInterna: { nota: 'Prezzo di favore concordato' } },
+      });
     });
   });
 });

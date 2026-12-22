@@ -1,5 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import type { DatiRevisione, Revisione } from '../offerte/modelli';
+import type { VoceAnagrafica } from '../comuni/modelli';
 import type { Azione, DatiRichiesta, ElencoRichieste, ProgettoRegistrabile, Richiesta, RisorsaDaAssegnare, VoceStoricoRichiesta } from './modelli';
 import type { TipoRichiesta } from './tipi';
 
@@ -37,5 +39,11 @@ export class RichiesteApiService {
   }
   risorse() {
     return this.http.get<RisorsaDaAssegnare[]>(`${this.base}/risorse`);
+  }
+  salvaStima(id: string, dati: DatiRevisione) {
+    return this.http.put<Revisione>(`${this.base}/${id}/stima`, dati);
+  }
+  ruoli() {
+    return this.http.get<VoceAnagrafica[]>(`${this.base}/ruoli`);
   }
 }

@@ -1,3 +1,4 @@
+import type { Revisione } from '../offerte/modelli';
 import type { TipoRichiesta } from './tipi';
 
 /** Tipi e testi delle richieste (fase 7). */
@@ -67,11 +68,41 @@ export interface LinkRichiesta {
   descrizione: string | null;
 }
 
-export type Azione = 'avviaStima' | 'prendiInCarico' | 'attesaCliente' | 'ripresa' | 'risolta' | 'riapri' | 'chiudi' | 'annulla';
+export type Azione =
+  | 'avviaStima'
+  | 'inviaPreventivo'
+  | 'approvaStima'
+  | 'respingiStima'
+  | 'accettata'
+  | 'rifiutata'
+  | 'riapriStima'
+  | 'prendiInCarico'
+  | 'attesaCliente'
+  | 'ripresa'
+  | 'risolta'
+  | 'riapri'
+  | 'chiudi'
+  | 'annulla';
 
 /** Pulsanti dei passaggi di stato (H2) e se chiedono il motivo. */
-export const AZIONI: Record<Azione, { nome: string; motivo: 'obbligatorio' | 'facoltativo' | 'no'; spiegazione: string }> = {
-  avviaStima: { nome: 'Avvia la stima', motivo: 'no', spiegazione: 'La change request passa in stima: la stima e il preventivo arrivano con il prossimo rilascio.' },
+export const AZIONI: Record<Azione, { nome: string; motivo: 'obbligatorio' | 'facoltativo' | 'no'; spiegazione: string; etichettaMotivo?: string }> = {
+  avviaStima: { nome: 'Avvia la stima', motivo: 'no', spiegazione: 'La change request passa in stima: si compila la stima nella linguetta "Stima e preventivo".' },
+  inviaPreventivo: {
+    nome: 'Invia il preventivo',
+    motivo: 'facoltativo',
+    etichettaMotivo: 'Nota (obbligatoria per il PMSenior sotto il margine minimo)',
+    spiegazione: 'Le tariffe si fotografano a oggi. Sotto il margine minimo il preventivo va prima a un PMSenior; altrimenti è pronto da scaricare in Word e mandare al cliente.',
+  },
+  approvaStima: { nome: 'Approva il preventivo', motivo: 'obbligatorio', etichettaMotivo: 'Nota', spiegazione: 'Il margine è sotto il minimo: con la tua nota il preventivo si può mandare al cliente.' },
+  respingiStima: { nome: 'Respingi il preventivo', motivo: 'obbligatorio', spiegazione: 'La stima torna al PM da correggere.' },
+  accettata: {
+    nome: 'Approvata dal cliente',
+    motivo: 'facoltativo',
+    etichettaMotivo: 'Nota',
+    spiegazione: 'Il cliente ha approvato il preventivo: la richiesta si può prendere in carico.',
+  },
+  rifiutata: { nome: 'Rifiutata dal cliente', motivo: 'obbligatorio', spiegazione: 'Il cliente non accetta il preventivo. Si potrà riaprire la stima e rimandarlo.' },
+  riapriStima: { nome: 'Riapri la stima', motivo: 'obbligatorio', spiegazione: 'Si corregge la stima e si rimanda il preventivo: la versione attuale resta nello storico.' },
   prendiInCarico: { nome: 'Prendi in carico', motivo: 'no', spiegazione: 'Nasce l\'attività del progetto con il numero della richiesta: le risorse scelte ci consuntivano le ore.' },
   attesaCliente: { nome: 'In attesa del cliente', motivo: 'facoltativo', spiegazione: 'Si aspetta una risposta del cliente.' },
   ripresa: { nome: 'Riprendi', motivo: 'no', spiegazione: 'Il cliente ha risposto: si torna a lavorare.' },
@@ -87,6 +118,16 @@ export interface Lavorazione {
   giornateApprovate: number;
   /** Solo a chi vede gli euro. */
   costoCentesimi?: number;
+}
+
+/** Dati del preventivo di una CR (H3). */
+export interface Preventivo {
+  numero: number;
+  inviatoIl: string | null;
+  approvazioneInterna: { da: string; il: string; nota?: string | null; motivo?: string | null } | null;
+  esitoCliente: { esito: 'approvata' | 'rifiutata'; data: string | null; riferimento: string | null; motivo: string | null; da: string; il: string } | null;
+  validitaGiorni: number;
+  precedenti: { numero: number; giorni: number | null; prezzoCentesimi?: number | null; esito: string | null; motivo: string | null; riapertaIl: string | null }[];
 }
 
 export interface RisorsaDaAssegnare {
@@ -151,13 +192,25 @@ export interface Richiesta {
   daChiudere: boolean;
   lavorazione: Lavorazione | null;
   azioni: Azione[];
+  /** Solo CR, dalla stima in poi (H3): la stima ha la forma di una revisione d'offerta. */
+  stima?: Revisione | null;
+  preventivo?: Preventivo | null;
   link: LinkRichiesta[];
   progetto: { _id: string; codice: string; titolo: string };
   cliente: { _id: string; nome: string | null } | null;
   autore: string | null;
   creatoIl: string | null;
   versione: number;
-  permessi: { modifica: boolean; gestisce: boolean; chiude: boolean; vedeEuro: boolean; lavorazione: boolean };
+  permessi: {
+    modifica: boolean;
+    gestisce: boolean;
+    chiude: boolean;
+    vedeEuro: boolean;
+    lavorazione: boolean;
+    stima: boolean;
+    stimaCompleta: boolean;
+    word: boolean;
+  };
 }
 
 /** Dati del modulo di una richiesta, come li manda il frontend (date AAAA-MM-GG). */
