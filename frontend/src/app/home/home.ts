@@ -11,7 +11,7 @@ import { SEZIONI } from '../sezioni';
     <p class="sottotitolo">Strumenti di project management per sviluppo prodotti e manutenzione evolutiva.</p>
     <div class="sezioni">
       @for (s of sezioni; track s.percorso) {
-        <a class="scheda" [routerLink]="['/', s.percorso]">
+        <a class="scheda" [routerLink]="'/' + s.percorso">
           <h2>{{ s.nome }}</h2>
           <p>{{ s.descrizione }}</p>
         </a>

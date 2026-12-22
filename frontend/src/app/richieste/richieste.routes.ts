@@ -3,15 +3,19 @@ import { permessoRichiesto } from '../core/accesso';
 
 /**
  * Rotte delle quattro sezioni delle richieste (fase 7), montate sotto /richieste:
- * /richieste/cr (Change request), /richieste/re (Richieste evolutive), /richieste/bf (Bug fixing), /richieste/as (Assistenza).
- * H0: pagina iniziale di ogni sezione; elenchi, pagina della richiesta e form arrivano con H1.
+ * /richieste/cr (Change request), /re (Richieste evolutive), /bf (Bug fixing), /as (Assistenza).
+ * In ogni sezione: elenco, "nuova" (registrazione, con ?progetto= facoltativo) e la pagina della richiesta.
+ * La sezione arriva ai componenti come input `percorso` dai dati della rotta.
  */
 const sezione = (percorso: 'cr' | 're' | 'bf' | 'as', titolo: string) => ({
   path: percorso,
-  title: `${titolo} · ToolPM`,
   data: { percorso },
   canActivate: [permessoRichiesto('vedereRichieste')],
-  loadComponent: () => import('./richieste-inizio').then((m) => m.RichiesteInizio),
+  children: [
+    { path: '', title: `${titolo} · ToolPM`, loadComponent: () => import('./richieste-elenco').then((m) => m.RichiesteElenco) },
+    { path: 'nuova', title: `Nuova richiesta · ToolPM`, loadComponent: () => import('./nuova-richiesta').then((m) => m.NuovaRichiesta) },
+    { path: ':id', title: `Richiesta · ToolPM`, loadComponent: () => import('./richiesta-pagina').then((m) => m.RichiestaPagina) },
+  ],
 });
 
 export const RICHIESTE_ROUTES: Routes = [

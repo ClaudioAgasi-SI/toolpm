@@ -157,6 +157,7 @@ export class StoricoService {
     await this.etichetteMilestone(voci, mappa);
     await this.etichettePiani(voci, mappa);
     await this.etichetteSal(voci, mappa);
+    await this.etichetteRichieste(voci, mappa);
     return mappa;
   }
 
@@ -228,6 +229,19 @@ export class StoricoService {
       .toArray();
     const codici = new Map(progetti.map((p) => [String(p._id), p.codice]));
     for (const m of elenco) mappa.set(`sal|${String(m._id)}`, `${codici.get(String(m.progettoId)) ?? '?'} · SAL n. ${m.numero}`);
+  }
+
+  /** Richieste (fase 7): "BF-2027-0003 · titolo". */
+  private async etichetteRichieste(voci: Voce[], mappa: Map<string, string>) {
+    const ids = [...new Set(voci.filter((v) => v.collezione === 'richieste').map((v) => v.documentoId))]
+      .filter((x) => mongoose.isValidObjectId(x))
+      .map((x) => new mongoose.Types.ObjectId(x));
+    if (!ids.length) return;
+    const elenco = await this.voci.db
+      .collection<{ _id: Id; numero: string; titolo: string }>('richieste')
+      .find({ _id: { $in: ids } }, { projection: { numero: 1, titolo: 1 } })
+      .toArray();
+    for (const r of elenco) mappa.set(`richieste|${String(r._id)}`, `${r.numero} · ${r.titolo}`);
   }
 
   /** Offerte e loro revisioni (fase 5, F6): "OFF-2026-0001" e "OFF-2026-0001 rev 2". */

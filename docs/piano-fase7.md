@@ -11,7 +11,7 @@ I blocchi si fanno in quest’ordine: ognuno usa quello che consegnano i precede
 | Blocco | Contenuto | Stato | Note |
 | --- | --- | --- | --- |
 | H0 | Fondamenta: migrazione, permessi, modulo e quattro sezioni vuote | Fatto (21/12/2026), verificato il 21/12 | Migrazione 013-richieste, permesso vedereRichieste e regole per progetto, quattro voci di menu; test 439 backend, 44 frontend |
-| H1 | Registrazione, numerazione per tipo, elenchi e pagina della richiesta | Da fare |  |
+| H1 | Registrazione, numerazione per tipo, elenchi e pagina della richiesta | Fatto (22/12/2026) | API /api/richieste (elenco, progetti registrabili, registrazione, pagina, modifica, storico), quattro elenchi con contatori e filtri, pagina con Dettaglio e Storico, sezione Richieste nel progetto; prova e2e/richieste.py; corretto il collegamento del menu alle sezioni (barra codificata); test 452 backend, 47 frontend; tutte le prove nel browser passano |
 | H2 | Ciclo di vita e lavorazione: la richiesta diventa un’attività | Da fare |  |
 | H3 | Stima e preventivo delle CR | Da fare |  |
 | H4 | Fatturazione delle richieste | Da fare |  |

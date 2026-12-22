@@ -24,4 +24,11 @@ describe('testi dello storico', () => {
     );
     expect(valore('marginePercento', 37.1)).toBe('37,1%');
   });
+
+  it('richieste (fase 7): tipo e richiedente leggibili', () => {
+    expect(valore('tipo', 'bugFixing')).toBe('Bug fixing');
+    expect(valore('tipo', 'corpo')).toBe('corpo');
+    expect(valore('richiedente', { nome: 'Mario', contatto: null })).toBe('Mario');
+    expect(descriviModifica({ priorita: 'alta' }, { priorita: 'bloccante' })).toBe('priorità: alta → bloccante');
+  });
 });

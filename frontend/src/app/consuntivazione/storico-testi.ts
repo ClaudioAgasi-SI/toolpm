@@ -59,6 +59,7 @@ export const NOMI_COLLEZIONE: Record<string, string> = {
   piani_fatturazione: 'Piano di fatturazione',
   rate_fatturazione: 'Rata di fatturazione',
   sal: 'SAL per il cliente',
+  richieste: 'Richiesta',
 };
 
 /** Stati delle offerte che non hanno un nome tra quelli delle righe di consuntivo. */
@@ -73,6 +74,14 @@ const STATI_OFFERTA: Record<string, string> = {
   bozza: 'In bozza',
   confermato: 'Confermato',
   prevista: 'Prevista',
+};
+
+/** Tipi delle richieste (fase 7). */
+const TIPI_RICHIESTA: Record<string, string> = {
+  cr: 'Change request',
+  evolutiva: 'Richiesta evolutiva',
+  bugFixing: 'Bug fixing',
+  assistenza: 'Assistenza',
 };
 
 /** Campi in euro (centesimi) e in percentuale. */
@@ -114,6 +123,14 @@ const NOMI_CAMPO: Record<string, string> = {
   dataEffettiva: 'data effettiva',
   attivitaIds: 'attività',
   accordi: 'accordi',
+  // Richieste (fase 7)
+  priorita: 'priorità',
+  richiedente: 'richiedente',
+  origine: 'origine',
+  ricevutaIl: 'ricevuta il',
+  desiderataIl: 'desiderata per il',
+  link: 'link',
+  progetto: 'progetto',
 };
 
 const NASCOSTI = new Set(['_id', 'tariffaId', 'progettoId', 'attivitaId', 'fonte', 'ruoloId', 'risorsaId', 'tipologiaId', 'clienteId']);
@@ -129,6 +146,11 @@ export function valore(campo: string, v: unknown): string {
   }
   if (campo === 'stato' && typeof v === 'string' && v in NOMI_STATO) return NOMI_STATO[v as StatoRiga];
   if (campo === 'stato' && typeof v === 'string' && v in STATI_OFFERTA) return STATI_OFFERTA[v];
+  if (campo === 'tipo' && typeof v === 'string' && v in TIPI_RICHIESTA) return TIPI_RICHIESTA[v];
+  if (campo === 'richiedente' && typeof v === 'object') {
+    const r = v as { nome?: string | null; contatto?: string | null };
+    return [r.nome, r.contatto].filter(Boolean).join(', ') || '—';
+  }
   if (campo === 'rifiuto' && typeof v === 'object') return `“${(v as { motivazione?: string }).motivazione ?? ''}”`;
   if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? 'elemento' : 'elementi'}`;
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleDateString('it-IT');

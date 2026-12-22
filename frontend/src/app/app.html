@@ -2,7 +2,7 @@
   <a class="marchio" routerLink="/">ToolPM</a>
   @if (sessione.utente(); as u) {
     @for (s of sezioni; track s.percorso) {
-      <a [routerLink]="['/', s.percorso]" routerLinkActive="attivo">{{ s.nome }}</a>
+      <a [routerLink]="'/' + s.percorso" routerLinkActive="attivo">{{ s.nome }}</a>
     }
     <span class="spazio"></span>
     <span class="utente" [title]="u.email">

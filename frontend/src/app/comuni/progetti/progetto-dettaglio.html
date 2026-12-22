@@ -237,6 +237,10 @@
       @if (sessione.puo('vedereFatturazione')) {
         <app-milestone-progetto [progettoId]="p._id!" [attivita]="attivitaPerMilestone()" />
       }
+      <!-- Richieste (fase 7, H1): compare a chi vede le sezioni delle richieste -->
+      @if (sessione.puo('vedereRichieste')) {
+        <app-richieste-progetto [progettoId]="p._id!" />
+      }
     }
 
     <!-- Storico -->

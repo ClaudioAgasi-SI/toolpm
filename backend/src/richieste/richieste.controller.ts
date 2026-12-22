@@ -1,0 +1,84 @@
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiBody, ApiConflictResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Permesso, type UtenteAutenticato, UtenteRichiesta } from '../auth/decoratori.js';
+import { RichiesteService } from './richieste.service.js';
+
+/**
+ * Richieste dei quattro tipi (fase 7, blocco H1), sotto /api/richieste: registrazione, elenchi, pagina della
+ * richiesta, modifica, storico. Chi vede cosa lo decide il progetto (regole in permessi/regole.ts).
+ */
+@ApiTags('richieste')
+@Controller()
+export class RichiesteController {
+  constructor(private readonly service: RichiesteService) {}
+
+  @Get()
+  @Permesso('vedereRichieste')
+  @ApiOperation({
+    summary: 'Elenco delle richieste visibili, con filtri, contatori per stato e paginazione',
+    description:
+      'Query: tipo (cr|evolutiva|bugFixing|assistenza, oppure cr|re|bf|as), stato (elenco, "aperte" o "chiuse"), progetto, cliente, priorita, assegnate=mie, testo, da, a (data di ricezione), pagina, perPagina (≤ 200). Si vedono tutte le richieste dei progetti di cui si è TL o PM (PMSenior e controller: tutte; commerciale: dei suoi clienti), più quelle registrate o assegnate.',
+  })
+  elenco(@UtenteRichiesta() u: UtenteAutenticato, @Query() q: Record<string, unknown>) {
+    return this.service.elenco(u, q);
+  }
+
+  @Get('progetti')
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Progetti aperti su cui chi legge può registrare richieste (decisione 4)' })
+  progetti(@UtenteRichiesta() u: UtenteAutenticato) {
+    return this.service.progettiRegistrabili(u);
+  }
+
+  @Post()
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Registra una richiesta: numero per tipo e anno (CR, RE, BF, AS-AAAA-NNNN)', description: 'Stato iniziale "nuova". Progetto non chiuso.' })
+  @ApiBody({
+    schema: {
+      example: {
+        tipo: 'bugFixing',
+        progettoId: '6740a1c2e1f0a1b2c3d4e101',
+        titolo: 'Totale ordine errato con lo sconto',
+        descrizione: 'Il totale non tiene conto dello sconto di riga',
+        priorita: 'alta',
+        origine: 'mail',
+        richiedente: { nome: 'Mario Bianchi', contatto: 'm.bianchi@cliente.it' },
+        ricevutaIl: '2027-01-08',
+        desiderataIl: '2027-01-15',
+        link: [{ url: 'https://cartella.condivisa/ordini', descrizione: 'Mail del cliente' }],
+      },
+    },
+  })
+  @ApiForbiddenResponse({ description: 'Chi scrive non può registrare richieste sul progetto' })
+  @ApiConflictResponse({ description: 'Progetto chiuso' })
+  crea(@UtenteRichiesta() u: UtenteAutenticato, @Body() body: unknown) {
+    return this.service.crea(u, body);
+  }
+
+  @Get(':id')
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Pagina della richiesta, con i permessi di chi legge' })
+  @ApiNotFoundResponse({ description: 'Richiesta inesistente o non visibile' })
+  dettaglio(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string) {
+    return this.service.dettaglio(u, id);
+  }
+
+  @Patch(':id')
+  @Permesso('vedereRichieste')
+  @ApiOperation({
+    summary: 'Modifica i dati della richiesta (solo i campi inviati)',
+    description: 'TL, PM e PMSenior del progetto; chi l\'ha registrata finché è nuova. Con la versione letta: 409 se è cambiata. Tipo e progetto non cambiano.',
+  })
+  @ApiBody({ schema: { example: { versione: 1, priorita: 'bloccante' } } })
+  @ApiConflictResponse({ description: 'Versione superata, o richiesta chiusa' })
+  modifica(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.modifica(u, id, body);
+  }
+
+  @Get(':id/storico')
+  @Permesso('vedereRichieste')
+  @ApiOperation({ summary: 'Storico delle modifiche della richiesta, dalla più recente' })
+  storico(@UtenteRichiesta() u: UtenteAutenticato, @Param('id') id: string) {
+    return this.service.storico(u, id);
+  }
+}

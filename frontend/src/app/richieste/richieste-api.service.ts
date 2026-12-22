@@ -1,0 +1,32 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import type { DatiRichiesta, ElencoRichieste, ProgettoRegistrabile, Richiesta, VoceStoricoRichiesta } from './modelli';
+import type { TipoRichiesta } from './tipi';
+
+/** Chiamate a /api/richieste (fase 7). */
+@Injectable({ providedIn: 'root' })
+export class RichiesteApiService {
+  private readonly http = inject(HttpClient);
+  private readonly base = '/api/richieste';
+
+  elenco(filtri: Record<string, string | number | undefined>) {
+    const params: Record<string, string> = {};
+    for (const [k, v] of Object.entries(filtri)) if (v !== undefined && v !== '') params[k] = String(v);
+    return this.http.get<ElencoRichieste>(this.base, { params });
+  }
+  progettiRegistrabili() {
+    return this.http.get<ProgettoRegistrabile[]>(`${this.base}/progetti`);
+  }
+  crea(tipo: TipoRichiesta, progettoId: string, dati: DatiRichiesta) {
+    return this.http.post<Richiesta>(this.base, { tipo, progettoId, ...dati });
+  }
+  richiesta(id: string) {
+    return this.http.get<Richiesta>(`${this.base}/${id}`);
+  }
+  modifica(id: string, dati: Partial<DatiRichiesta> & { versione: number }) {
+    return this.http.patch<Richiesta>(`${this.base}/${id}`, dati);
+  }
+  storico(id: string) {
+    return this.http.get<VoceStoricoRichiesta[]>(`${this.base}/${id}/storico`);
+  }
+}

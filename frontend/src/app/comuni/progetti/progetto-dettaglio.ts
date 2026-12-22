@@ -19,6 +19,7 @@ import {
 } from '../modelli';
 import { eProgettoPM, gestisceProgetto, PASSAGGI, puoPercentualeAttivita } from '../permessi';
 import { MilestoneProgetto } from '../../fatturazione/milestone-progetto';
+import { RichiesteProgetto } from '../../richieste/richieste-progetto';
 
 interface ModuloProgetto {
   codice: string;
@@ -50,7 +51,7 @@ interface RigaAttivita {
  */
 @Component({
   selector: 'app-progetto-dettaglio',
-  imports: [FormsModule, RouterLink, MilestoneProgetto],
+  imports: [FormsModule, RouterLink, MilestoneProgetto, RichiesteProgetto],
   templateUrl: './progetto-dettaglio.html',
   styles: `
     .navigazione { display: flex; justify-content: space-between; }
