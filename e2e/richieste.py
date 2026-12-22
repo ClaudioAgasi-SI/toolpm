@@ -1,6 +1,6 @@
 """
 Prova nel browser delle Richieste (fase 7).
-H1: rita (risorsa assegnata a un'attività di ALFA) apre Bug fixing dal menu, registra un BF su ALFA con richiedente,
+H1/H2b: rita (risorsa assegnata a un'attività di ALFA) apre Richieste dal menu (una sola voce), sceglie Bug fixing da "Nuova richiesta", registra un BF su ALFA con richiedente,
 data desiderata e un link, lo ritrova con il numero BF-AAAA-0001 e ne corregge la descrizione finché è nuovo; luca
 (nessun progetto) non ha "Nuova richiesta" e non vede richieste; pina (PM di ALFA) vede il BF nell'elenco con i contatori,
 lo cerca per richiedente, ne alza la priorità a bloccante e ne legge lo storico; dalla pagina del progetto ALFA registra
@@ -48,12 +48,15 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=CHROME or None)
     p = browser.new_page(viewport={'width': 1400, 'height': 1000})
 
-    passo('H1 rita registra un bug fixing su ALFA dal menu')
+    passo('H1 rita registra un bug fixing su ALFA da Richieste → Nuova richiesta')
     entra(p, 'rita')
-    p.get_by_role('link', name='Bug fixing').first.click()
-    expect(p.get_by_role('heading', name='Bug fixing')).to_be_visible()
+    p.get_by_role('link', name='Richieste', exact=True).first.click()
+    expect(p.get_by_role('heading', name='Richieste', exact=True)).to_be_visible()
     expect(p.get_by_text('Nessuna richiesta.')).to_be_visible()
-    p.get_by_role('link', name='Nuova richiesta').click()
+    # Il menu ha una sola voce per le richieste (decisione 2 cambiata il 22/12).
+    expect(p.get_by_role('link', name='Bug fixing')).to_have_count(0)
+    p.get_by_role('button', name='Nuova richiesta').click()
+    p.locator('.menu a[data-tipo=bugFixing]').click()
     expect(p.get_by_role('heading', name=re.compile('Nuova richiesta · Bug fixing'))).to_be_visible()
     # rita lavora solo su ALFA: il progetto è già scelto.
     expect(p.locator('select[name=progettoId]')).to_have_value(re.compile('.+'))
@@ -84,13 +87,16 @@ with sync_playwright() as pw:
 
     passo('H1 luca, senza progetti, non registra e non vede richieste')
     entra(p, 'luca')
-    p.goto(f'{BASE}/richieste/bf')
+    p.goto(f'{BASE}/richieste')
     expect(p.get_by_text('Nessuna richiesta.')).to_be_visible()
-    expect(p.get_by_role('link', name='Nuova richiesta')).to_have_count(0)
+    expect(p.get_by_role('button', name='Nuova richiesta')).to_have_count(0)
 
     passo('H1 pina vede il BF con i contatori, lo cerca e alza la priorità')
     entra(p, 'pina')
+    # Il vecchio indirizzo della sezione porta all'elenco filtrato sui BF.
     p.goto(f'{BASE}/richieste/bf')
+    expect(p).to_have_url(re.compile(r'/richieste\?tipo=bf$'))
+    expect(p.locator('.tipi button[data-tipo=bugFixing]')).to_have_class(re.compile('scelto'))
     riga = p.locator(f'tr[data-numero="BF-{anno}-0001"]')
     expect(riga).to_contain_text('ALFA')
     expect(riga).to_contain_text('Alta')
@@ -117,7 +123,8 @@ with sync_playwright() as pw:
     p.get_by_role('link', name=re.compile('ALFA')).first.click()
     sezione = p.locator('section.richieste')
     expect(sezione.locator('tbody tr')).to_contain_text(f'BF-{anno}-0001')
-    sezione.get_by_role('link', name='Change request').click()
+    sezione.get_by_role('button', name='Nuova richiesta').click()
+    sezione.locator('.menu a[data-tipo=cr]').click()
     expect(p.get_by_role('heading', name=re.compile('Nuova richiesta · Change request'))).to_be_visible()
     expect(p.locator('select[name=progettoId] option:checked')).to_contain_text('ALFA')
     p.fill('input[name=titolo]', 'Export degli ordini in Excel')
@@ -125,18 +132,26 @@ with sync_playwright() as pw:
     p.get_by_role('button', name='Registra').click()
     expect(p.get_by_role('heading', name=f'CR-{anno}-0001 · Export degli ordini in Excel')).to_be_visible()
 
-    passo('H1 tito (TL di ALFA) vede le due richieste nelle loro sezioni')
+    passo('H2b tito (TL di ALFA) vede le due richieste nell\'elenco unico e filtra per tipo')
     entra(p, 'tito')
-    p.goto(f'{BASE}/richieste/cr')
+    p.goto(f'{BASE}/richieste')
     expect(p.locator(f'tr[data-numero="CR-{anno}-0001"]')).to_be_visible()
-    p.get_by_role('link', name='Bug fixing').first.click()
     expect(p.locator(f'tr[data-numero="BF-{anno}-0001"]')).to_contain_text('Bloccante')
-    p.goto(f'{BASE}/richieste/re')
+    expect(p.locator('.contatori button[data-stato=nuova]')).to_contain_text('2')
+    p.locator('.tipi button[data-tipo=cr]').click()
+    expect(p).to_have_url(re.compile(r'tipo=cr$'))
+    expect(p.locator('table.elenco tbody tr')).to_have_count(1)
+    p.locator('.tipi button[data-tipo=bugFixing]').click()
+    expect(p).to_have_url(re.compile(r'tipo=cr%2Cbf$|tipo=cr,bf$'))
+    expect(p.locator('table.elenco tbody tr')).to_have_count(2)
+    p.locator('.tipi button[data-tipo=cr]').click()
+    p.locator('.tipi button[data-tipo=bugFixing]').click()
+    p.locator('.tipi button[data-tipo=evolutiva]').click()
     expect(p.get_by_text('Nessuna richiesta.')).to_be_visible()
 
     passo('H2 tito prende in carico il BF: nasce l\'attività del progetto')
     entra(p, 'tito')
-    p.goto(f'{BASE}/richieste/bf')
+    p.goto(f'{BASE}/richieste')
     p.get_by_role('link', name=f'BF-{anno}-0001').click()
     p.get_by_role('button', name='Prendi in carico').click()
     p.locator('.scelta-risorse label', has_text='Rita').locator('input').check()
@@ -166,14 +181,14 @@ with sync_playwright() as pw:
 
     passo('H2 tito risolve ma non chiude; pina riapre, poi chiude')
     entra(p, 'tito')
-    p.goto(f'{BASE}/richieste/bf')
+    p.goto(f'{BASE}/richieste')
     p.get_by_role('link', name=f'BF-{anno}-0001').click()
     p.get_by_role('button', name='Segna risolta').click()
     p.get_by_role('button', name='Conferma').click()
     expect(p.locator('.intestazione .stato-ric')).to_have_text('Risolta')
     expect(p.locator('button[data-azione=chiudi]')).to_have_count(0)
     entra(p, 'pina')
-    p.goto(f'{BASE}/richieste/bf')
+    p.goto(f'{BASE}/richieste')
     p.get_by_role('link', name=f'BF-{anno}-0001').click()
     p.get_by_role('button', name='Riapri').click()
     expect(p.get_by_role('button', name='Conferma')).to_be_disabled()
@@ -196,12 +211,14 @@ with sync_playwright() as pw:
     expect(righe.nth(2)).to_contain_text('due sconti')
 
     passo('H2 pina avvia la stima della CR; un ticket di assistenza attende il cliente e si annulla')
-    p.goto(f'{BASE}/richieste/cr')
+    p.goto(f'{BASE}/richieste')
     p.get_by_role('link', name=f'CR-{anno}-0001').click()
     p.get_by_role('button', name='Avvia la stima').click()
     p.get_by_role('button', name='Conferma').click()
     expect(p.locator('.intestazione .stato-ric')).to_have_text('In stima')
-    p.goto(f'{BASE}/richieste/as/nuova')
+    p.goto(f'{BASE}/richieste')
+    p.get_by_role('button', name='Nuova richiesta').click()
+    p.locator('.menu a[data-tipo=assistenza]').click()
     p.select_option('select[name=progettoId]', label='ALFA · Portale clienti')
     p.fill('input[name=titolo]', 'Il portale non risponde')
     p.select_option('select[name=priorita]', 'bloccante')

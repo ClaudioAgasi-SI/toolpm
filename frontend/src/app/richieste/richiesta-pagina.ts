@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { descriviModifica, NOMI_OPERAZIONE, quando } from '../consuntivazione/storico-testi';
@@ -21,7 +21,7 @@ import {
 import { type CampiRichiesta, ModuloRichiesta } from './modulo-richiesta';
 import { RichiesteApiService } from './richieste-api.service';
 import { STILE_ETICHETTE } from './stile';
-import { infoDaPercorso, TIPI } from './tipi';
+import { TIPI } from './tipi';
 
 const campiDa = (r: Richiesta): CampiRichiesta => ({
   titolo: r.titolo,
@@ -60,14 +60,12 @@ interface LavorazioneAperta {
   selector: 'app-richiesta-pagina',
   imports: [FormsModule, RouterLink, ModuloRichiesta],
   template: `
-    <p class="naviga"><a [routerLink]="['/richieste', info().percorso]">← {{ info().nome }}</a></p>
+    <p class="naviga"><a routerLink="/richieste">← Richieste</a></p>
     @if (errore() && !r()) {
       <p class="errore">{{ errore() }}</p>
     }
     @if (r(); as r) {
-      @if (r.tipo !== info().tipo) {
-        <p class="nota">Questa richiesta è della sezione <a [routerLink]="['/richieste', percorsoDelTipo(r.tipo), r._id]">{{ nomeDelTipo(r.tipo) }}</a>.</p>
-      }
+      <p class="tipo-riga"><span class="tipo-ric" [attr.data-tipo]="r.tipo">{{ r.numero.slice(0, 2) }}</span> {{ nomeDelTipo(r.tipo) }}</p>
       <h1>{{ r.numero }} · {{ r.titolo }}</h1>
       <p class="intestazione">
         <span class="stato-ric" [attr.data-stato]="r.stato">{{ nomiStato[r.stato] }}</span>
@@ -277,6 +275,7 @@ interface LavorazioneAperta {
   `,
   styles: `
     .naviga { margin: 0 0 0.25rem; }
+    .tipo-riga { margin: 0.5rem 0 0; color: #5a6478; display: flex; gap: 8px; align-items: center; }
     .intestazione { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
     .linguette { display: flex; gap: 0.25rem; border-bottom: 1px solid #d5dbe7; margin: 1rem 0; }
     .linguette button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 0.5rem 0.9rem; }
@@ -301,10 +300,8 @@ interface LavorazioneAperta {
 export class RichiestaPagina {
   private readonly api = inject(RichiesteApiService);
 
-  readonly percorso = input<string>();
   readonly id = input.required<string>();
 
-  protected readonly info = computed(() => infoDaPercorso(this.percorso()));
   protected readonly r = signal<Richiesta | null>(null);
   protected readonly linguetta = signal<'dettaglio' | 'lavorazione' | 'storico'>('dettaglio');
   protected readonly passaggio = signal<PassaggioAperto | null>(null);
@@ -328,7 +325,6 @@ export class RichiestaPagina {
   protected readonly campiDa = campiDa;
   protected readonly testoRichiedente = (r: Richiesta) => (r.richiedente ? [r.richiedente.nome, r.richiedente.contatto].filter(Boolean).join(' · ') : '') || '—';
   protected readonly nomi = (a: { nome: string }[]) => a.map((x) => x.nome).join(', ');
-  protected readonly percorsoDelTipo = (t: string) => TIPI.find((x) => x.tipo === t)?.percorso ?? 'cr';
   protected readonly nomeDelTipo = (t: string) => TIPI.find((x) => x.tipo === t)?.nome ?? t;
 
   constructor() {

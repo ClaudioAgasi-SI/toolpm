@@ -3,8 +3,8 @@ import { RouterLink } from '@angular/router';
 import { messaggioErrore } from '../core/errori';
 import { dataBreve, type ElencoRichieste, NOMI_PRIORITA, NOMI_STATO } from './modelli';
 import { RichiesteApiService } from './richieste-api.service';
+import { SceltaTipo } from './scelta-tipo';
 import { STILE_ETICHETTE } from './stile';
-import { TIPI } from './tipi';
 
 /**
  * Sezione "Richieste" della pagina del progetto (fase 7, H1): le richieste aperte dei quattro tipi, con il
@@ -12,7 +12,7 @@ import { TIPI } from './tipi';
  */
 @Component({
   selector: 'app-richieste-progetto',
-  imports: [RouterLink],
+  imports: [RouterLink, SceltaTipo],
   template: `
     <section class="blocco richieste">
       <h2>Richieste</h2>
@@ -23,7 +23,7 @@ import { TIPI } from './tipi';
       <table class="elenco">
         <thead>
           <tr>
-            <th style="width: 9.5rem">Numero</th>
+            <th style="width: 12rem">Numero</th>
             <th>Titolo</th>
             <th style="width: 7rem">Priorità</th>
             <th style="width: 10rem">Stato</th>
@@ -33,7 +33,7 @@ import { TIPI } from './tipi';
         <tbody>
           @for (r of dati()?.righe ?? []; track r._id) {
             <tr>
-              <td><a [routerLink]="['/richieste', percorso(r.tipo), r._id]">{{ r.numero }}</a></td>
+              <td><span class="tipo-ric" [attr.data-tipo]="r.tipo">{{ r.numero.slice(0, 2) }}</span> <a [routerLink]="['/richieste', r._id]">{{ r.numero }}</a></td>
               <td>{{ r.titolo }}</td>
               <td><span class="priorita" [attr.data-priorita]="r.priorita">{{ nomiPriorita[r.priorita] }}</span></td>
               <td><span class="stato-ric" [attr.data-stato]="r.stato">{{ nomiStato[r.stato] }}</span></td>
@@ -46,15 +46,10 @@ import { TIPI } from './tipi';
       </table>
       @if (dati(); as d) {
         @if (d.totale > d.righe.length) {
-          <p class="tenue">Le prime {{ d.righe.length }} di {{ d.totale }}: le altre nelle sezioni delle richieste.</p>
+          <p class="tenue">Le prime {{ d.righe.length }} di {{ d.totale }}: le altre in <a routerLink="/richieste">Richieste</a>.</p>
         }
         @if (puoRegistrare()) {
-          <p class="nuove">
-            Nuova:
-            @for (t of tipi; track t.tipo) {
-              <a [routerLink]="['/richieste', t.percorso, 'nuova']" [queryParams]="{ progetto: progettoId() }">{{ t.nome }}</a>
-            }
-          </p>
+          <div class="nuove"><app-scelta-tipo [progettoId]="progettoId()" allinea="sinistra" /></div>
         }
       }
     </section>
@@ -75,8 +70,6 @@ export class RichiesteProgetto {
   protected readonly nomiStato = NOMI_STATO;
   protected readonly nomiPriorita = NOMI_PRIORITA;
   protected readonly dataBreve = dataBreve;
-  protected readonly tipi = TIPI;
-  protected readonly percorso = (t: string) => TIPI.find((x) => x.tipo === t)?.percorso ?? 'cr';
 
   constructor() {
     effect(() => {

@@ -86,6 +86,8 @@ describe('richieste: filtri', () => {
     const r = new mongoose.Types.ObjectId();
     const q = queryFiltri(leggiFiltri({ tipo: 'bf', priorita: 'alta,bloccante', testo: 'a.b(', assegnate: 'mie', da: '2027-01-01' }), String(r));
     expect(q.tipo).toBe('bugFixing');
+    expect(queryFiltri(leggiFiltri({ tipo: 'bf,as,bugFixing' })).tipo).toEqual({ $in: ['bugFixing', 'assistenza'] });
+    expect(() => leggiFiltri({ tipo: 'bf,xx' })).toThrow(BadRequestException);
     expect(q.priorita).toEqual({ $in: ['alta', 'bloccante'] });
     expect(String(q.assegnatariIds)).toBe(String(r));
     expect(((q.$or as { numero: RegExp }[])[0].numero as RegExp).source).toBe('a\\.b\\(');

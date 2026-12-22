@@ -38,25 +38,11 @@ export const SEZIONI: Sezione[] = [
     nome: 'Fatturazione e SAL',
     descrizione: 'Milestone di progetto, piano di fatturazione, rate da fatturare, ricavo maturato, SAL per il cliente e previsione del fatturato.',
   },
-  // Richieste evolutive (fase 7, decisione 2): quattro sezioni, una per tipo, con dati e report comuni.
+  // Richieste (fase 7, decisione 2 cambiata il 22/12/2026): una sola sezione per i quattro tipi.
   {
-    percorso: 'richieste/cr',
-    nome: 'Change request',
-    descrizione: 'Modifiche e funzioni nuove chieste dal cliente: stima, preventivo, approvazione e lavorazione come attività del progetto.',
-  },
-  {
-    percorso: 'richieste/re',
-    nome: 'Richieste evolutive',
-    descrizione: 'Piccole modifiche lavorate senza preventivo, fatturate a consuntivo o scalate da un pacchetto di giornate.',
-  },
-  {
-    percorso: 'richieste/bf',
-    nome: 'Bug fixing',
-    descrizione: 'Anomalie in garanzia di quanto già consegnato: si correggono senza fatturarle, con tempi e costi tracciati.',
-  },
-  {
-    percorso: 'richieste/as',
-    nome: 'Assistenza',
-    descrizione: 'Ticket di assistenza con priorità e livelli di servizio in ore lavorative, avvisi quando sono in scadenza.',
+    percorso: 'richieste',
+    nome: 'Richieste',
+    descrizione:
+      'Change request, richieste evolutive, bug fixing e ticket di assistenza dei clienti in un unico elenco filtrabile per tipo; ogni richiesta diventa un\'attività del progetto.',
   },
 ];

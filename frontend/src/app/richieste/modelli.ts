@@ -41,6 +41,15 @@ export const STATI_DEL_TIPO: Record<TipoRichiesta, StatoRichiesta[]> = {
 
 export const STATI_FINALI: StatoRichiesta[] = ['chiusa', 'annullata', 'rifiutata'];
 
+/** Ordine degli stati nei contatori dell'elenco unico. */
+const ORDINE_STATI: StatoRichiesta[] = ['nuova', 'inStima', 'inApprovazione', 'preventivoInviato', 'approvata', 'inLavorazione', 'inAttesaCliente', 'risolta', 'chiusa', 'rifiutata', 'annullata'];
+
+/** Stati che attraversano i tipi scelti (nessuno = tutti), nell'ordine dei contatori. */
+export function statiDeiTipi(tipi: TipoRichiesta[]): StatoRichiesta[] {
+  const usati = new Set((tipi.length ? tipi : (Object.keys(STATI_DEL_TIPO) as TipoRichiesta[])).flatMap((t) => STATI_DEL_TIPO[t]));
+  return ORDINE_STATI.filter((s) => usati.has(s));
+}
+
 export const NOMI_PRIORITA: Record<Priorita, string> = { bloccante: 'Bloccante', alta: 'Alta', media: 'Media', bassa: 'Bassa' };
 export const PRIORITA: Priorita[] = ['bloccante', 'alta', 'media', 'bassa'];
 

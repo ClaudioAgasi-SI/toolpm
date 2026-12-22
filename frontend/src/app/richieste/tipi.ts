@@ -44,3 +44,12 @@ export const TIPI: readonly InfoTipo[] = [
 ];
 
 export const infoDaPercorso = (percorso: string | undefined): InfoTipo => TIPI.find((t) => t.percorso === percorso) ?? TIPI[0];
+
+/** Il tipo dal suo nome o dalla sigla del vecchio indirizzo (cr, re, bf, as); undefined se non è un tipo. */
+export const infoTipo = (valore: string | null | undefined): InfoTipo | undefined => TIPI.find((t) => t.tipo === valore || t.percorso === valore);
+
+/** Tipi da `?tipo=bf,as` (anche con i nomi dei tipi), senza doppioni né valori sconosciuti. */
+export function tipiDaQuery(valore: string | null | undefined): TipoRichiesta[] {
+  if (!valore) return [];
+  return [...new Set(valore.split(',').map((v) => infoTipo(v.trim())?.tipo).filter((t): t is TipoRichiesta => Boolean(t)))];
+}

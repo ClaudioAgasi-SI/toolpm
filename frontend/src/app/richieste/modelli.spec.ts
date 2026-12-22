@@ -1,4 +1,4 @@
-import { datiDaModulo, STATI_DEL_TIPO } from './modelli';
+import { datiDaModulo, STATI_DEL_TIPO, statiDeiTipi } from './modelli';
 
 describe('richieste: modulo', () => {
   const base = {
@@ -35,5 +35,11 @@ describe('richieste: modulo', () => {
     expect(STATI_DEL_TIPO.bugFixing).not.toContain('inStima');
     expect(STATI_DEL_TIPO.assistenza).toContain('inAttesaCliente');
     expect(STATI_DEL_TIPO.evolutiva).not.toContain('inAttesaCliente');
+  });
+
+  it('contatori dell\'elenco unico: gli stati dei tipi scelti', () => {
+    expect(statiDeiTipi(['bugFixing'])).toEqual(['nuova', 'inLavorazione', 'risolta', 'chiusa', 'annullata']);
+    expect(statiDeiTipi(['bugFixing', 'assistenza'])).toContain('inAttesaCliente');
+    expect(statiDeiTipi([])).toHaveLength(11);
   });
 });

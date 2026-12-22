@@ -584,7 +584,7 @@ Sezioni Change request, Richieste evolutive, Bug fixing e Assistenza; analisi in
 
   | Metodo | Percorso | Chi | Descrizione |
   |---|---|---|---|
-  | GET | `/api/richieste?tipo=&stato=&progetto=&cliente=&priorita=&assegnate=mie&testo=&da=&a=&pagina=&perPagina=` | `vedereRichieste` | Elenco visibile con filtri (tipo anche come cr, re, bf, as; stato elenco, `aperte` o `chiuse`), contatori per stato, totale delle aperte, paginazione (50, al massimo 200) e `permessi.registra` |
+  | GET | `/api/richieste?tipo=bf,as&stato=&progetto=&cliente=&priorita=&assegnate=mie&testo=&da=&a=&pagina=&perPagina=` | `vedereRichieste` | Elenco visibile con filtri (tipo: uno o più separati da virgole, anche come cr, re, bf, as — elenco unico dal blocco H2b; stato elenco, `aperte` o `chiuse`), contatori per stato, totale delle aperte, paginazione (50, al massimo 200) e `permessi.registra` |
   | GET | `/api/richieste/progetti` | `vedereRichieste` | Progetti non chiusi su cui chi chiede può registrare |
   | POST | `/api/richieste` | chi può registrare sul progetto (403 altrimenti; 409 se il progetto è chiuso) | Registra la richiesta: stato `nuova`, numero per tipo, `autoreId` = chi registra |
   | GET | `/api/richieste/:id` | chi vede la richiesta (404 altrimenti) | Dati, progetto, cliente, nomi, `permessi` {modifica, gestisce, chiude, vedeEuro} |

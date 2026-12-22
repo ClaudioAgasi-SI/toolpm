@@ -17,7 +17,7 @@ export class RichiesteController {
   @ApiOperation({
     summary: 'Elenco delle richieste visibili, con filtri, contatori per stato e paginazione',
     description:
-      'Query: tipo (cr|evolutiva|bugFixing|assistenza, oppure cr|re|bf|as), stato (elenco, "aperte" o "chiuse"), progetto, cliente, priorita, assegnate=mie, testo, da, a (data di ricezione), pagina, perPagina (≤ 200). Si vedono tutte le richieste dei progetti di cui si è TL o PM (PMSenior e controller: tutte; commerciale: dei suoi clienti), più quelle registrate o assegnate.',
+      'Query: tipo (uno o più separati da virgole: cr|evolutiva|bugFixing|assistenza, oppure cr|re|bf|as), stato (elenco, "aperte" o "chiuse"), progetto, cliente, priorita, assegnate=mie, testo, da, a (data di ricezione), pagina, perPagina (≤ 200). Si vedono tutte le richieste dei progetti di cui si è TL o PM (PMSenior e controller: tutte; commerciale: dei suoi clienti), più quelle registrate o assegnate.',
   })
   elenco(@UtenteRichiesta() u: UtenteAutenticato, @Query() q: Record<string, unknown>) {
     return this.service.elenco(u, q);

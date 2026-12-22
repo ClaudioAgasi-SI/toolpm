@@ -1,27 +1,31 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { permessoRichiesto } from '../core/accesso';
 
 /**
- * Rotte delle quattro sezioni delle richieste (fase 7), montate sotto /richieste:
- * /richieste/cr (Change request), /re (Richieste evolutive), /bf (Bug fixing), /as (Assistenza).
- * In ogni sezione: elenco, "nuova" (registrazione, con ?progetto= facoltativo) e la pagina della richiesta.
- * La sezione arriva ai componenti come input `percorso` dai dati della rotta.
+ * Rotte della sezione Richieste (fase 7; decisione 2 cambiata il 22/12/2026: una sola sezione per i quattro tipi),
+ * montate sotto /richieste: elenco unico (?tipo=bf,as per filtrare), "nuova" (?tipo= e ?progetto=) e la pagina
+ * della richiesta. I vecchi indirizzi delle quattro sezioni (/richieste/cr, /re, /bf, /as e /richieste/<sigla>/<id>)
+ * portano all'elenco filtrato o alla richiesta.
  */
-const sezione = (percorso: 'cr' | 're' | 'bf' | 'as', titolo: string) => ({
-  path: percorso,
-  data: { percorso },
-  canActivate: [permessoRichiesto('vedereRichieste')],
-  children: [
-    { path: '', title: `${titolo} · ToolPM`, loadComponent: () => import('./richieste-elenco').then((m) => m.RichiesteElenco) },
-    { path: 'nuova', title: `Nuova richiesta · ToolPM`, loadComponent: () => import('./nuova-richiesta').then((m) => m.NuovaRichiesta) },
-    { path: ':id', title: `Richiesta · ToolPM`, loadComponent: () => import('./richiesta-pagina').then((m) => m.RichiestaPagina) },
-  ],
-});
+const vecchiaSezione = (sigla: 'cr' | 're' | 'bf' | 'as') => [
+  { path: sigla, pathMatch: 'full' as const, redirectTo: () => inject(Router).createUrlTree(['/richieste'], { queryParams: { tipo: sigla } }) },
+  { path: `${sigla}/nuova`, redirectTo: () => inject(Router).createUrlTree(['/richieste/nuova'], { queryParams: { tipo: sigla } }) },
+  { path: `${sigla}/:id`, redirectTo: '/richieste/:id' },
+];
 
 export const RICHIESTE_ROUTES: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'cr' },
-  sezione('cr', 'Change request'),
-  sezione('re', 'Richieste evolutive'),
-  sezione('bf', 'Bug fixing'),
-  sezione('as', 'Assistenza'),
+  {
+    path: '',
+    canActivate: [permessoRichiesto('vedereRichieste')],
+    children: [
+      { path: '', title: 'Richieste · ToolPM', loadComponent: () => import('./richieste-elenco').then((m) => m.RichiesteElenco) },
+      { path: 'nuova', title: 'Nuova richiesta · ToolPM', loadComponent: () => import('./nuova-richiesta').then((m) => m.NuovaRichiesta) },
+      ...vecchiaSezione('cr'),
+      ...vecchiaSezione('re'),
+      ...vecchiaSezione('bf'),
+      ...vecchiaSezione('as'),
+      { path: ':id', title: 'Richiesta · ToolPM', loadComponent: () => import('./richiesta-pagina').then((m) => m.RichiestaPagina) },
+    ],
+  },
 ];

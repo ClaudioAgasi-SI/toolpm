@@ -124,8 +124,15 @@ export function leggiRichiesta(body: unknown, oggi: Date, parziale = false): Dat
   return d;
 }
 
+/** Uno o più tipi separati da virgole (`bf,as` oppure `bugFixing,assistenza`): l'elenco unico (decisione 2). */
+export function leggiTipi(valore: unknown): TipoRichiesta[] | undefined {
+  if (valore === undefined || valore === null || valore === '') return undefined;
+  if (typeof valore !== 'string') throw new BadRequestException('tipo: elenco separato da virgole');
+  return [...new Set(valore.split(',').map((v) => leggiTipo(v.trim(), true)!))];
+}
+
 export interface FiltriRichieste {
-  tipo?: TipoRichiesta;
+  tipi?: TipoRichiesta[];
   stati?: StatoRichiesta[];
   progettoId?: mongoose.Types.ObjectId;
   clienteId?: mongoose.Types.ObjectId;
@@ -145,7 +152,7 @@ const elenco = <T extends string>(valore: unknown, campo: string, ammessi: reado
 };
 
 /**
- * Filtri dell'elenco (`GET /api/richieste?tipo=&stato=&progetto=&cliente=&priorita=&assegnate=mie&testo=&da=&a=&pagina=&perPagina=`).
+ * Filtri dell'elenco unico (`GET /api/richieste?tipo=bf,as&stato=&progetto=&cliente=&priorita=&assegnate=mie&testo=&da=&a=&pagina=&perPagina=`).
  * `stato` = elenco di stati, oppure `aperte` o `chiuse` (finali: chiusa, annullata, rifiutata).
  */
 export function leggiFiltri(q: Record<string, unknown>): FiltriRichieste {
@@ -153,7 +160,7 @@ export function leggiFiltri(q: Record<string, unknown>): FiltriRichieste {
     pagina: numero(q.pagina === undefined ? undefined : Number(q.pagina), 'pagina', { min: 1, intero: true }) ?? 1,
     perPagina: numero(q.perPagina === undefined ? undefined : Number(q.perPagina), 'perPagina', { min: 1, max: 200, intero: true }) ?? 50,
   };
-  f.tipo = leggiTipo(q.tipo);
+  f.tipi = leggiTipi(q.tipo);
   if (q.stato === 'aperte') f.stati = [...STATI_APERTI];
   else if (q.stato === 'chiuse') f.stati = [...STATI_FINALI];
   else f.stati = elenco(q.stato, 'stato', STATI);
@@ -176,7 +183,7 @@ const escapeRegex = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Filtro Mongo dei campi dell'elenco (la visibilità la aggiunge il servizio). Il periodo è sulla data di ricezione. */
 export function queryFiltri(f: FiltriRichieste, risorsaId?: string | null): Record<string, unknown> {
   const q: Record<string, unknown> = {};
-  if (f.tipo) q.tipo = f.tipo;
+  if (f.tipi) q.tipo = f.tipi.length === 1 ? f.tipi[0] : { $in: f.tipi };
   if (f.stati) q.stato = { $in: f.stati };
   if (f.progettoId) q.progettoId = f.progettoId;
   if (f.clienteId) q.clienteId = f.clienteId;

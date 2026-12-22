@@ -1,10 +1,10 @@
 # ToolPM — Analisi delle Richieste evolutive
 
-Analisi DEFINITIVA del 21/12/2026: tutte le quindici decisioni confermate dall'utente. Copia della Claude Doc [ToolPM — Analisi delle Richieste evolutive](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb).
+Analisi DEFINITIVA del 21/12/2026: tutte le quindici decisioni confermate dall'utente; decisione 2 cambiata il 22/12/2026 (una sola sezione Richieste). Copia della Claude Doc [ToolPM — Analisi delle Richieste evolutive](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb).
 
 ## Scopo e perimetro
 
-La sezione **Richieste evolutive** registra e segue le richieste del cliente sui progetti già aperti, dalla presa in carico alla chiusura, e ne decide la fatturazione. Gestisce quattro tipi: **change request** stimate e approvate dal cliente, **piccole evolutive** senza preventivo, **anomalie in garanzia** e **ticket di assistenza** con livelli di servizio. Ogni tipo ha la sua sezione nel menu, la sua numerazione (CR, RE, BF, AS) e il suo percorso; il tipo non cambia dopo la creazione. Decisioni confermate il 21/12/2026.
+La sezione **Richieste evolutive** registra e segue le richieste del cliente sui progetti già aperti, dalla presa in carico alla chiusura, e ne decide la fatturazione. Gestisce quattro tipi: **change request** stimate e approvate dal cliente, **piccole evolutive** senza preventivo, **anomalie in garanzia** e **ticket di assistenza** con livelli di servizio. Una sola sezione Richieste raccoglie i quattro tipi in un elenco filtrabile per tipo; ogni tipo mantiene la sua numerazione (CR, RE, BF, AS) e il suo percorso, e non cambia dopo la creazione. Decisioni confermate il 21/12/2026.
 
 Si usa così:
 
@@ -35,7 +35,7 @@ Si usa così:
 
 ## Tipi di richiesta e ciclo di vita
 
-I quattro tipi condividono gli stati ma hanno ciascuno la sua sezione, la sua numerazione e il suo percorso. Solo la change request passa da stima, preventivo e approvazione del cliente; gli altri tipi vanno subito in lavorazione con la presa in carico.
+I quattro tipi condividono gli stati e la sezione Richieste, ma hanno ciascuno la sua numerazione e il suo percorso. Solo la change request passa da stima, preventivo e approvazione del cliente; gli altri tipi vanno subito in lavorazione con la presa in carico.
 
 | Tipo | Percorso | Si lavora | Fatturazione di base |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ Le altre richieste non hanno SLA; per loro contano la data prevista di consegna 
 
 | # | Requisito |
 | --- | --- |
-| RF1 | Registrare una richiesta su un progetto aperto, nella sezione del suo tipo: titolo, descrizione, priorità, richiedente del cliente, origine, data di ricezione, data desiderata, allegati come link |
+| RF1 | Registrare una richiesta di uno dei quattro tipi su un progetto aperto: titolo, descrizione, priorità, richiedente del cliente, origine, data di ricezione, data desiderata, allegati come link |
 | RF2 | Numerare le richieste per tipo, progressive per anno: `CR-AAAA-NNNN`, `RE-AAAA-NNNN`, `BF-AAAA-NNNN`, `AS-AAAA-NNNN` |
 | RF3 | Seguire il ciclo di vita del tipo, con controllo dei passaggi consentiti, e annullare con il motivo; il tipo non cambia dopo la creazione |
 | RF4 | Prendere in carico: assegnare le risorse e creare l’attività del progetto con codice, titolo e stima |
@@ -133,7 +133,7 @@ Le altre richieste non hanno SLA; per loro contano la data prevista di consegna 
 | RF10 | Tabella SLA per progetto; scadenze in ore lavorative; sospensione in attesa del cliente; stato in tempo, in scadenza, violato |
 | RF11 | Notifiche in ToolPM per richiesta nuova, preventivo da approvare, esito del cliente, SLA in scadenza o violato, richiesta risolta |
 | RF12 | Chiudere con il motivo una richiesta registrata con il tipo sbagliato, perché l’utente ne apra una nuova del tipo giusto |
-| RF13 | Per ogni sezione, elenco con filtri (progetto, cliente, stato, priorità, SLA, assegnatario, periodo) e pagina della richiesta con stima, ore, costi, fatturazione e storico |
+| RF13 | Elenco unico delle richieste con filtri (tipo, progetto, cliente, stato, priorità, SLA, assegnatario, periodo) e pagina della richiesta con stima, ore, costi, fatturazione e storico |
 | RF14 | Report su tutti i tipi: arretrato aperto, tempi medi di presa in carico e di risoluzione, SLA rispettati per priorità, costo dei BF in garanzia, valore delle CR approvate e rifiutate; esportazione Excel e CSV |
 | RF15 | Storico di ogni modifica con autore e data, come per le altre sezioni |
 | RF16 | Origine e riferimento esterno su ogni richiesta, per la futura integrazione con un sistema di ticketing |
@@ -198,7 +198,7 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 | Metodo e percorso | Uso |
 | --- | --- |
-| `GET /?tipo=` | elenco di una sezione con filtri e paginazione |
+| `GET /?tipo=` | elenco unico con filtro per tipo (uno o più), altri filtri e paginazione |
 | `POST /` | registra una richiesta del tipo indicato |
 | `GET /:id`, `PATCH /:id` | dettaglio e modifica dei dati |
 | `POST /:id/stato` | passaggio di stato con motivo (presa in carico, risolta, chiusa, annullata, attesa cliente) |
@@ -212,9 +212,9 @@ Due collezioni nuove e piccole aggiunte a quelle esistenti. Importi in centesimi
 
 **Pagine:**
 
-- **Quattro sezioni nel menu**: Change request, Richieste evolutive, Bug fixing, Assistenza. Ognuna ha il suo elenco con filtri, i contatori per stato e il pulsante Nuova; Assistenza mostra anche il badge SLA.
-- **Pagina della richiesta**: intestazione con numero, stato, priorità e SLA; schede Dettaglio, Stima e preventivo (solo CR), Lavorazione (attività, risorse, ore, avanzamento), Fatturazione, Storico.
-- **Progetto**: scheda Richieste con le richieste dei quattro tipi e la tabella SLA.
+- **Richieste** nel menu, una sola voce (decisione 2): elenco unico con la colonna Tipo, filtro per tipo (CR, RE, BF, AS, anche più di uno insieme), contatori per stato dei tipi scelti, ricerca, priorità, “Assegnate a me”, badge SLA per l’assistenza. Si apre con tutti i tipi e le richieste aperte. Il pulsante **Nuova richiesta** apre l’elenco dei quattro tipi da scegliere. Gli indirizzi `/richieste/cr`, `/re`, `/bf`, `/as` portano all’elenco filtrato su quel tipo.
+- **Pagina della richiesta** (`/richieste/<id>`): intestazione con tipo, numero, stato, priorità e SLA; schede Dettaglio, Stima e preventivo (solo CR), Lavorazione (attività, risorse, ore, avanzamento), Fatturazione, Storico.
+- **Progetto**: scheda Richieste con le richieste dei quattro tipi, il pulsante Nuova richiesta e la tabella SLA.
 - **Report delle richieste**, su tutti i tipi, con esportazione.
 - **Cruscotto**: riquadro con richieste aperte e ticket in scadenza o violati del proprio perimetro.
 
@@ -225,7 +225,7 @@ Le quindici decisioni sono state discusse il 21/12/2026: la colonna Responso rip
 | # | Questione | Decisione | Responso |
 | --- | --- | --- | --- |
 | 1 | Numerazione | Numerazione per tipo, progressiva per anno: `CR` change request, `RE` richiesta evolutiva, `BF` bug fixing, `AS` assistenza | Preferisco numerazioni differenti in base al tipo richiesta: RE richiesta evolutiva, CR change request, BF bug fixing request; AS per l’assistenza (21/12) |
-| 2 | Una sezione o quattro | Quattro sezioni nel menu, una per tipo, con dati, report e regole comuni | 4 sezioni |
+| 2 | Una sezione o quattro | Una sola sezione Richieste (una voce di menu) con un elenco unico filtrabile per tipo e “Nuova richiesta” che chiede il tipo; dati, report e regole comuni (cambiata il 22/12/2026: prima quattro sezioni) | 4 sezioni. Il 22/12: una sola voce Richieste con lista unica filtrabile per tipo e pulsante Nuova richiesta con l’elenco dei tipi |
 | 3 | Soglia delle piccole evolutive | Nessuna soglia; il tipo non cambia: una richiesta del tipo sbagliato si chiude e se ne apre una nuova | no, non  mi interessa. Il tipo richiesta nn cambia. Se dovesse accadere che una BF diventa una CR, l’utente chiuderà la prima ed aprirà una nuova segnalzione di tipo CR |
 | 4 | Chi registra | PM, PMSenior, TL del progetto, commerciale del cliente e risorse del progetto | Anche le risorse possono registrarle |
 | 5 | Approvazione interna della stima | Il PM manda da solo con margine almeno pari al minimo; sotto serve un PMSenior | ok |

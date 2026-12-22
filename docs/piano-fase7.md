@@ -1,6 +1,6 @@
 # ToolPM — Piano della fase 7: Richieste evolutive
 
-Piano CONFERMATO il 21/12/2026, con le scelte tecniche T1–T6. Copia della Claude Doc [ToolPM — Piano della fase 7: Richieste evolutive](https://claude.ai/artifact/JxNHosyatE9StxA4MkR5LR).
+Piano CONFERMATO il 21/12/2026, con le scelte tecniche T1–T6. Copia della Claude Doc [ToolPM — Piano della fase 7: Richieste evolutive](https://claude.ai/artifact/JxNHosyatE9StxA4MkR5LR). Aggiunto il blocco H2b (sezione unica) il 22/12/2026.
 
 La fase 7 realizza le quattro sezioni Change request, Richieste evolutive, Bug fixing e Assistenza in nove blocchi, da H0 a H8, secondo l’[analisi definitiva del 21/12/2026](https://claude.ai/artifact/5w5MHhtmzqcLCA9wDs7gYb). Ogni blocco si verifica sul PC prima del successivo. Piano e scelte tecniche T1–T6 confermati il 21/12/2026.
 
@@ -10,9 +10,10 @@ I blocchi si fanno in quest’ordine: ognuno usa quello che consegnano i precede
 
 | Blocco | Contenuto | Stato | Note |
 | --- | --- | --- | --- |
-| H0 | Fondamenta: migrazione, permessi, modulo e quattro sezioni vuote | Fatto (21/12/2026), verificato il 21/12 | Migrazione 013-richieste, permesso vedereRichieste e regole per progetto, quattro voci di menu; test 439 backend, 44 frontend |
-| H1 | Registrazione, numerazione per tipo, elenchi e pagina della richiesta | Fatto (22/12/2026), verificato il 22/12 | API /api/richieste (elenco, progetti registrabili, registrazione, pagina, modifica, storico), quattro elenchi con contatori e filtri, pagina con Dettaglio e Storico, sezione Richieste nel progetto; prova e2e/richieste.py; corretto il collegamento del menu alle sezioni (barra codificata); test 452 backend, 47 frontend; tutte le prove nel browser passano |
-| H2 | Ciclo di vita e lavorazione: la richiesta diventa un'attività | Fatto (22/12/2026), verificato il 22/12 | Passaggi di stato per tipo e profilo, presa in carico che crea l'attività (risorse, stima, data prevista), chiusura e riapertura dell'attività, giornate consuntivate e costo, proposta di chiusura dopo 30 giorni, attività da richieste nascoste nella pagina del progetto; test 461 backend, 47 frontend; tutte le prove nel browser passano |
+| H0 | Fondamenta: migrazione, permessi, modulo e quattro sezioni vuote | Fatto (21/12/2026), verificato il 21/12 | Commit 429689c: migrazione 013-richieste, permesso vedereRichieste e regole per progetto, quattro voci di menu; test 439 backend, 44 frontend |
+| H1 | Registrazione, numerazione per tipo, elenchi e pagina della richiesta | Fatto (22/12/2026), verificato il 22/12 | Commit b779799: API /api/richieste, quattro elenchi con contatori e filtri, pagina con Dettaglio e Storico, sezione Richieste nel progetto, prova e2e/richieste.py; corretto il collegamento del menu alle sezioni; test 452 backend, 47 frontend |
+| H2 | Ciclo di vita e lavorazione: la richiesta diventa un’attività | Fatto (22/12/2026), verificato il 22/12 | Commit 729dd47: passaggi di stato per tipo e profilo, presa in carico che crea l’attività, chiusura e riapertura dell’attività, giornate e costo consuntivati, proposta di chiusura dopo 30 giorni; test 461 backend, 47 frontend |
+| H2b | Sezione unica Richieste: una voce di menu, elenco unico filtrabile per tipo, Nuova richiesta con la scelta del tipo (decisione 2 cambiata il 22/12) | Fatto (22/12/2026) | Voce di menu Richieste, elenco unico con colonna e filtro per tipo (anche più tipi), contatori dei tipi scelti, Nuova richiesta con l'elenco dei tipi, pagina /richieste/<id>, vecchi indirizzi rediretti; test 461 backend, 49 frontend; tutte le prove nel browser passano |
 | H3 | Stima e preventivo delle CR | Da fare |  |
 | H4 | Fatturazione delle richieste | Da fare |  |
 | H5 | Livelli di servizio dell’assistenza | Da fare |  |
@@ -45,6 +46,17 @@ I blocchi si fanno in quest’ordine: ognuno usa quello che consegnano i precede
 - Proposta di chiusura nell’elenco per le Risolte da 30 giorni.
 - Pagine del progetto: filtro “mostra le attività da richieste”.
 - **Verifica**: un RE preso in carico compare tra le attività in consuntivazione; chiuso, non accetta più ore.
+
+### H2b — Sezione unica Richieste
+
+Richiesta dell’utente del 22/12/2026, prima di H3: i quattro tipi restano distinti (numero, percorso, regole) ma stanno in una sola sezione.
+
+- Menu: una voce **Richieste** al posto delle quattro; `/richieste` apre l’elenco unico con tutti i tipi e le richieste aperte.
+- Elenco: colonna Tipo (etichetta CR, RE, BF, AS), filtro per tipo con più tipi insieme, contatori per stato dei tipi scelti; il backend accetta `tipo` come elenco separato da virgole.
+- **Nuova richiesta**: apre l’elenco dei quattro tipi con una riga di spiegazione; il modulo è `/richieste/nuova?tipo=` (con `progetto=` facoltativo).
+- Pagina della richiesta `/richieste/<id>` con il tipo nell’intestazione; la sezione del progetto ha un solo pulsante Nuova richiesta.
+- Gli indirizzi `/richieste/cr`, `/re`, `/bf`, `/as` portano all’elenco filtrato su quel tipo.
+- **Verifica**: un solo elenco con BF e CR insieme; filtro “solo BF + AS”; Nuova richiesta → Assistenza registra un AS.
 
 ### H3 — Stima e preventivo delle CR
 

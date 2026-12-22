@@ -5,22 +5,35 @@ import { messaggioErrore } from '../core/errori';
 import { datiDaModulo, oggiCampo, type ProgettoRegistrabile } from './modelli';
 import { campiVuoti, ModuloRichiesta } from './modulo-richiesta';
 import { RichiesteApiService } from './richieste-api.service';
-import { infoDaPercorso } from './tipi';
+import { infoTipo, TIPI } from './tipi';
 
 /**
- * Registrazione di una richiesta nella sezione del suo tipo (fase 7, H1). Il progetto si sceglie tra quelli su cui
- * chi scrive può registrare (decisione 4); `?progetto=` lo preseleziona (dalla pagina del progetto).
+ * Registrazione di una richiesta (fase 7, H1; sezione unica dal blocco H2b): `?tipo=` dice il tipo scelto da
+ * "Nuova richiesta" (senza, si sceglie qui). Il progetto si sceglie tra quelli su cui chi scrive può registrare
+ * (decisione 4); `?progetto=` lo preseleziona (dalla pagina del progetto).
  */
 @Component({
   selector: 'app-nuova-richiesta',
   imports: [FormsModule, RouterLink, ModuloRichiesta],
   template: `
-    <p class="naviga"><a [routerLink]="['/richieste', info().percorso]">← {{ info().nome }}</a></p>
-    <h1>Nuova richiesta · {{ info().nome }}</h1>
-    <p class="sottotitolo">Riceverà il numero {{ info().prefisso }}-AAAA-NNNN. Il tipo non cambia dopo la registrazione.</p>
-    @if (caricato() && !progetti().length) {
+    <p class="naviga"><a routerLink="/richieste">← Richieste</a></p>
+    @if (!info()) {
+      <h1>Nuova richiesta</h1>
+      <p class="sottotitolo">Che tipo di richiesta registri? Il tipo non cambia dopo la registrazione.</p>
+      <ul class="scelta">
+        @for (t of tipi; track t.tipo) {
+          <li>
+            <a [routerLink]="['/richieste', 'nuova']" [queryParams]="{ tipo: t.percorso, progetto: progetto() || null }"><strong>{{ t.nome }}</strong></a>
+            <span class="tenue">{{ t.descrizione }}</span>
+          </li>
+        }
+      </ul>
+    } @else if (caricato() && !progetti().length) {
+      <h1>Nuova richiesta · {{ info()!.nome }}</h1>
       <p class="avviso">Non ci sono progetti aperti su cui puoi registrare richieste.</p>
     } @else {
+      <h1>Nuova richiesta · {{ info()!.nome }}</h1>
+      <p class="sottotitolo">Riceverà il numero {{ info()!.prefisso }}-AAAA-NNNN. Il tipo non cambia dopo la registrazione.</p>
       <form (ngSubmit)="salva()">
         <label class="progetto">
           Progetto
@@ -37,7 +50,7 @@ import { infoDaPercorso } from './tipi';
         }
         <div class="azioni">
           <button type="submit" class="primario" [disabled]="inCorso() || !progettoId || !campi.titolo.trim()">Registra</button>
-          <a [routerLink]="['/richieste', info().percorso]">Annulla</a>
+          <a routerLink="/richieste">Annulla</a>
         </div>
       </form>
     }
@@ -47,6 +60,8 @@ import { infoDaPercorso } from './tipi';
     .naviga { margin: 0 0 0.25rem; }
     .progetto { display: grid; gap: 4px; max-width: 820px; margin-bottom: 12px; font-size: 0.9rem; color: #5a6478; }
     .azioni { display: flex; gap: 16px; align-items: center; margin-top: 16px; }
+    .scelta { list-style: none; padding: 0; display: grid; gap: 12px; max-width: 760px; }
+    .scelta li { display: grid; gap: 2px; }
     .avviso { padding: 0.75rem 1rem; border: 1px solid #d5dbe7; border-radius: 8px; max-width: 720px; }
   `,
 })
@@ -54,11 +69,13 @@ export class NuovaRichiesta {
   private readonly api = inject(RichiesteApiService);
   private readonly router = inject(Router);
 
-  readonly percorso = input<string>();
+  /** `?tipo=` (cr, re, bf, as o il nome del tipo). */
+  readonly tipo = input<string>();
   /** `?progetto=` dalla pagina del progetto. */
   readonly progetto = input<string>();
 
-  protected readonly info = computed(() => infoDaPercorso(this.percorso()));
+  protected readonly info = computed(() => infoTipo(this.tipo()));
+  protected readonly tipi = TIPI;
   protected readonly progetti = signal<ProgettoRegistrabile[]>([]);
   protected readonly caricato = signal(false);
   protected readonly errore = signal('');
@@ -82,8 +99,10 @@ export class NuovaRichiesta {
   protected salva() {
     this.errore.set('');
     this.inCorso.set(true);
-    this.api.crea(this.info().tipo, this.progettoId, datiDaModulo(this.campi)).subscribe({
-      next: (r) => void this.router.navigate(['/richieste', this.info().percorso, r._id]),
+    const info = this.info();
+    if (!info) return;
+    this.api.crea(info.tipo, this.progettoId, datiDaModulo(this.campi)).subscribe({
+      next: (r) => void this.router.navigate(['/richieste', r._id]),
       error: (e) => {
         this.inCorso.set(false);
         this.errore.set(messaggioErrore(e));

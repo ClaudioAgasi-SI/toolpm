@@ -275,6 +275,10 @@ describe.skipIf(!URI_BASE)('Richieste evolutive (fase 7) con MongoDB vero', () =
       expect(bf.righe[0]).toMatchObject({ progetto: { codice: 'PORT' }, cliente: 'Acme S.p.A.', priorita: 'media', stato: 'nuova' });
       expect((await get('ugo', '?tipo=bf')).body.permessi.registra).toBe(false);
       expect((await get('paola', '?testo=bianchi')).body.totale).toBe(1);
+      // Elenco unico (decisione 2): più tipi insieme, contatori sui tipi scelti.
+      const bfCr = (await get('paola', '?tipo=bf,cr')).body;
+      expect(bfCr.totale).toBe(3);
+      expect(bfCr.contatori.nuova).toBe(3);
       expect((await get('paola', '?stato=chiuse')).body.totale).toBe(0);
       expect((await get('paola', '?tipo=bf&perPagina=1&pagina=2')).body.righe).toHaveLength(1);
       expect((await get('paola', '?stato=boh')).status).toBe(400);

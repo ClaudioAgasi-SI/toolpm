@@ -1,28 +1,46 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { messaggioErrore } from '../core/errori';
-import { dataBreve, type ElencoRichieste, NOMI_PRIORITA, NOMI_STATO, PRIORITA, STATI_DEL_TIPO, type StatoRichiesta } from './modelli';
+import { dataBreve, type ElencoRichieste, NOMI_PRIORITA, NOMI_STATO, PRIORITA, statiDeiTipi, type StatoRichiesta } from './modelli';
 import { RichiesteApiService } from './richieste-api.service';
+import { SceltaTipo } from './scelta-tipo';
 import { STILE_ETICHETTE } from './stile';
-import { infoDaPercorso } from './tipi';
+import { TIPI, type TipoRichiesta, tipiDaQuery } from './tipi';
 
 /**
- * Elenco di una sezione delle richieste (fase 7, H1): contatori per stato (cliccabili), filtri, tabella con
- * paginazione e "Nuova" a chi può registrare. Si vedono le richieste dei propri progetti più quelle registrate
- * o assegnate (le regole sono nel backend).
+ * Elenco unico delle richieste (fase 7; H1, sezione unica dal blocco H2b): filtro per tipo (anche più tipi insieme,
+ * nell'indirizzo come ?tipo=bf,as), contatori per stato dei tipi scelti (cliccabili), ricerca, priorità, "Assegnate a
+ * me", tabella con paginazione e "Nuova richiesta" con la scelta del tipo a chi può registrare. Si vedono le richieste
+ * dei propri progetti più quelle registrate o assegnate (le regole sono nel backend).
  */
 @Component({
   selector: 'app-richieste-elenco',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, SceltaTipo],
   template: `
-    <h1>{{ info().nome }}</h1>
-    <p class="sottotitolo">{{ info().descrizione }}</p>
+    <div class="testata">
+      <div>
+        <h1>Richieste</h1>
+        <p class="sottotitolo">Change request, richieste evolutive, bug fixing e ticket di assistenza sui progetti aperti.</p>
+      </div>
+      @if (dati()?.permessi?.registra) {
+        <app-scelta-tipo />
+      }
+    </div>
+
+    <div class="tipi" role="group" aria-label="Tipi di richiesta">
+      <button type="button" class="tipo" [class.scelto]="!tipiScelti().length" (click)="scegliTipi([])">Tutti i tipi</button>
+      @for (t of tipi; track t.tipo) {
+        <button type="button" class="tipo" [attr.data-tipo]="t.tipo" [class.scelto]="tipiScelti().includes(t.tipo)" [attr.aria-pressed]="tipiScelti().includes(t.tipo)" (click)="alternaTipo(t.tipo)">
+          <span class="tipo-ric" [attr.data-tipo]="t.tipo">{{ t.prefisso }}</span> {{ t.nome }}
+        </button>
+      }
+    </div>
 
     @if (dati(); as d) {
       <div class="contatori">
         <button type="button" [class.scelto]="stato === 'aperte'" (click)="scegliStato('aperte')">Aperte <strong>{{ d.aperte }}</strong></button>
-        @for (s of statiDelTipo(); track s) {
+        @for (s of statiMostrati(); track s) {
           <button type="button" [attr.data-stato]="s" [class.scelto]="stato === s" (click)="scegliStato(s)">
             {{ nomiStato[s] }} <strong>{{ d.contatori[s] }}</strong>
           </button>
@@ -40,10 +58,6 @@ import { infoDaPercorso } from './tipi';
         }
       </select>
       <label class="spunta"><input type="checkbox" name="mie" [(ngModel)]="mie" (ngModelChange)="cerca()" /> Assegnate a me</label>
-      <span class="spazio"></span>
-      @if (dati()?.permessi?.registra) {
-        <a class="bottone primario" [routerLink]="['/richieste', info().percorso, 'nuova']">Nuova richiesta</a>
-      }
     </div>
 
     @if (errore()) {
@@ -52,6 +66,7 @@ import { infoDaPercorso } from './tipi';
     <table class="elenco">
       <thead>
         <tr>
+          <th style="width: 3.5rem">Tipo</th>
           <th style="width: 9.5rem">Numero</th>
           <th>Titolo</th>
           <th style="width: 14rem">Progetto</th>
@@ -64,7 +79,8 @@ import { infoDaPercorso } from './tipi';
       <tbody>
         @for (r of dati()?.righe ?? []; track r._id) {
           <tr [attr.data-numero]="r.numero">
-            <td><a [routerLink]="['/richieste', info().percorso, r._id]">{{ r.numero }}</a></td>
+            <td><span class="tipo-ric" [attr.data-tipo]="r.tipo" [title]="nomeTipo(r.tipo)">{{ r.numero.slice(0, 2) }}</span></td>
+            <td><a [routerLink]="['/richieste', r._id]">{{ r.numero }}</a></td>
             <td>
               {{ r.titolo }}
               @if (r.richiedente || r.assegnati.length) {
@@ -88,7 +104,7 @@ import { infoDaPercorso } from './tipi';
             <td>{{ dataBreve(r.desiderataIl) }}</td>
           </tr>
         } @empty {
-          <tr><td colspan="7" class="tenue">{{ dati() ? 'Nessuna richiesta.' : 'Caricamento…' }}</td></tr>
+          <tr><td colspan="8" class="tenue">{{ dati() ? 'Nessuna richiesta.' : 'Caricamento…' }}</td></tr>
         }
       </tbody>
     </table>
@@ -101,14 +117,17 @@ import { infoDaPercorso } from './tipi';
     }
   `,
   styles: `
+    .testata { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
     .sottotitolo { color: #5a6478; max-width: 760px; }
+    .tipi { display: flex; flex-wrap: wrap; gap: 8px; margin: 0.5rem 0; }
+    .tipi .tipo { border: 1px solid #d5dbe7; background: #fff; border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 0.9rem; display: flex; gap: 6px; align-items: center; }
+    .tipi .tipo.scelto { border-color: #257de0; background: #e7f1fd; font-weight: 600; }
     .contatori { display: flex; flex-wrap: wrap; gap: 8px; margin: 0.75rem 0; }
     .contatori button { border: 1px solid #d5dbe7; background: #fff; border-radius: 16px; padding: 3px 12px; cursor: pointer; font: inherit; font-size: 0.85rem; }
     .contatori button.scelto { border-color: #257de0; background: #e7f1fd; }
     .filtri { display: flex; gap: 12px; align-items: center; margin: 0.75rem 0; flex-wrap: wrap; }
     .filtri input[type='search'] { min-width: 18rem; }
     .spunta { display: flex; gap: 6px; align-items: center; }
-    .spazio { flex: 1; }
     .da-chiudere { font-size: 0.75rem; color: #8a6d00; margin-top: 2px; }
     .pagine { display: flex; gap: 16px; align-items: center; margin-top: 12px; }
     ${STILE_ETICHETTE}
@@ -116,15 +135,19 @@ import { infoDaPercorso } from './tipi';
 })
 export class RichiesteElenco {
   private readonly api = inject(RichiesteApiService);
+  private readonly router = inject(Router);
 
-  readonly percorso = input<string>();
+  /** `?tipo=bf,as`: tipi scelti (nessuno = tutti). */
+  readonly tipo = input<string>();
 
-  protected readonly info = computed(() => infoDaPercorso(this.percorso()));
-  protected readonly statiDelTipo = computed(() => STATI_DEL_TIPO[this.info().tipo]);
+  protected readonly tipi = TIPI;
+  protected readonly tipiScelti = computed(() => tipiDaQuery(this.tipo()));
+  protected readonly statiMostrati = computed(() => statiDeiTipi(this.tipiScelti()));
   protected readonly nomiStato = NOMI_STATO;
   protected readonly nomiPriorita = NOMI_PRIORITA;
   protected readonly prioritaTutte = PRIORITA;
   protected readonly dataBreve = dataBreve;
+  protected readonly nomeTipo = (t: TipoRichiesta) => TIPI.find((x) => x.tipo === t)?.nome ?? t;
 
   protected stato: StatoRichiesta | 'aperte' | '' = 'aperte';
   protected priorita = '';
@@ -139,18 +162,24 @@ export class RichiesteElenco {
   });
 
   constructor() {
-    // La stessa pagina serve le quattro sezioni: cambiando sezione si riparte dai filtri di base.
+    // Il filtro per tipo sta nell'indirizzo: cambiandolo si ricarica (uno stato non più mostrato torna ad "Aperte").
     effect(() => {
-      this.percorso();
+      const stati = this.statiMostrati();
       untracked(() => {
-        this.stato = 'aperte';
-        this.priorita = '';
-        this.testo = '';
-        this.mie = false;
-        this.dati.set(null);
+        if (this.stato !== 'aperte' && this.stato !== '' && !stati.includes(this.stato)) this.stato = 'aperte';
         this.vai(1);
       });
     });
+  }
+
+  protected scegliTipi(tipi: TipoRichiesta[]) {
+    const sigle = tipi.map((t) => TIPI.find((x) => x.tipo === t)!.percorso).join(',');
+    void this.router.navigate(['/richieste'], { queryParams: { tipo: sigle || null }, replaceUrl: true });
+  }
+
+  protected alternaTipo(t: TipoRichiesta) {
+    const scelti = this.tipiScelti();
+    this.scegliTipi(scelti.includes(t) ? scelti.filter((x) => x !== t) : TIPI.map((x) => x.tipo).filter((x) => x === t || scelti.includes(x)));
   }
 
   protected scegliStato(s: StatoRichiesta | 'aperte' | '') {
@@ -167,7 +196,7 @@ export class RichiesteElenco {
     this.errore.set('');
     this.api
       .elenco({
-        tipo: this.info().tipo,
+        tipo: this.tipiScelti().join(',') || undefined,
         stato: this.stato,
         priorita: this.priorita,
         testo: this.testo.trim(),
