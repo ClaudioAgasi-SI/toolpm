@@ -356,6 +356,9 @@ interface LavorazioneAperta {
     .motivo { margin-top: 8px; }
     .etichetta-campo { font-size: 0.9rem; color: #5a6478; }
     .scelta-risorse { max-height: 12rem; min-width: 16rem; overflow-y: auto; border: 1px solid #d5dbe7; border-radius: 6px; padding: 0.3rem 0.5rem; margin-top: 4px; display: flex; flex-direction: column; }
+    /* Casella e nome sulla stessa riga (le regole di .campi label valgono per i campi, non per le caselle). */
+    .campi .scelta-risorse label { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 2px 0; font-size: 0.95rem; color: #1a1f2b; white-space: nowrap; cursor: pointer; }
+    .scelta-risorse input[type='checkbox'] { width: auto; margin: 0; flex: none; }
     .preventivo { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 0.75rem; }
     .precedenti span { margin-left: 8px; }
     .da-chiudere { color: #8a6d00; background: #fff9db; border-radius: 10px; padding: 1px 8px; font-size: 0.8rem; }
